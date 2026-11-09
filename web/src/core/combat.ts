@@ -16,8 +16,9 @@ import type { GameEvent, Validation } from './actions';
 //    left (or none to begin with) the tile is captured and the attacker may move units in.
 // 3. The battle ends when the tile is captured, every attacker has attacked or died, or
 //    the attacker ends it early.
-// Damage lasts until the end of the turn: then every unit and fortification is healed. A
-// fortified tile therefore has to fall within one turn, e.g. by attacks from several tiles.
+// Damage is permanent: a tile heals its owner's units and its fortification by its regen at
+// the start of the owner's turn, so a tile can be worn down over several turns. A killed
+// unit's card returns to its owner's hand (and costs 1 AP more each time it is played).
 // Idea (not implemented): conditions that let a unit attack the tile directly.
 
 export const ADVANTAGE_BONUS = 2;
@@ -212,6 +213,7 @@ function resolveExchange(state: GameState, a: number, d: number, events: GameEve
   ] as const) {
     if (left > 0) continue;
     tile.units = tile.units.filter((u) => u.uid !== unit.uid);
+    state.players.find((p) => p.id === unit.owner)?.hand.push(unit.card); // the card returns to hand
     events.push({ type: 'unitDied', uid: unit.uid, card: unit.card, owner: unit.owner, pos });
   }
 }

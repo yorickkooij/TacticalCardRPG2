@@ -151,12 +151,12 @@ export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boole
     els.help.textContent =
       p.hand.length >= HAND_LIMIT
         ? `Hand full (${HAND_LIMIT}). Play cards from your hand onto the board.`
-        : `Your first draw each turn is free, then 1 AP, 2 AP, … Playing a card costs ${PLAY_AP_COST} AP plus its own cost. Your first shuffle each turn is free, then 1 AP, 2 AP, … AP left over is lost when your turn ends; moving uses movement points, not AP.`;
+        : `Your first draw each turn is free, then 1 AP, 2 AP, … Playing a card costs ${PLAY_AP_COST} AP plus its own cost; a unit costs 1 AP more for every earlier play of that card (killed units return to your hand). Your first shuffle each turn is free, then 1 AP, 2 AP, … AP left over is lost when your turn ends; moving uses movement points, not AP.`;
     // nothing could move or attack: the movement phase would end straight away, so skip it
     els.endPhase.textContent = hasMovesLeft(state, p.id) ? 'To movement →' : 'End turn';
   } else {
     els.help.textContent =
-      'Click one of your tiles with units, tick who goes, then click a green tile. Moving is free: each unit has movement points per turn, and each step costs the travel cost in the tile\'s top-left corner (a Road can make it free). A unit that hasn\'t moved yet can always take one step. Attacking a tile: first beat its units, then its fortification (top-right corner). All damage wears off at the end of the turn.';
+      'Click one of your tiles with units, tick who goes, then click a green tile. Moving is free: each unit has movement points per turn, and each step costs the travel cost in the tile\'s top-left corner (a Road can make it free). A unit that hasn\'t moved yet can always take one step. Attacking a tile: first beat its units, then its fortification (top-right corner). Damage stays: at the start of your turn each of your tiles heals by its regen.';
     els.endPhase.textContent = 'End turn';
   }
   els.endPhase.disabled = busy || setup;
@@ -199,7 +199,7 @@ export function renderHand(
       const c = getCard(id);
       // Founding: only the setup card can be played, and it's free.
       const isFoundingCard = founding && id === state.setup?.card;
-      const apCost = founding ? 0 : playApCost(id);
+      const apCost = founding ? 0 : playApCost(id, p);
       const affordable = founding || (canAfford(p.resources, c) && p.resources.ap >= apCost);
       const disabled = founding ? !isFoundingCard : !placing || !affordable;
       const why = founding
@@ -316,7 +316,12 @@ export function tileInfoHtml(state: GameState, pos: Pos, picker?: UnitPicker): s
       }</div>
     ${
       stats.fortification > 0
-        ? `<div class="row" title="Once the defending units are gone, each attacking unit strikes it once for its attack. At 0 the tile is captured. All damage wears off at the end of the turn."><span class="label">Fortification</span>${icon('icon_fort', 'fortification')}${fortificationLeft(state, pos)}/${stats.fortification}${sourcesHtml(statSources(state, pos, 'fortification'))}</div>`
+        ? `<div class="row" title="Once the defending units are gone, each attacking unit strikes it once for its attack. At 0 the tile is captured. Damage stays until healed by the tile's regen."><span class="label">Fortification</span>${icon('icon_fort', 'fortification')}${fortificationLeft(state, pos)}/${stats.fortification}${sourcesHtml(statSources(state, pos, 'fortification'))}</div>`
+        : ''
+    }
+    ${
+      stats.regen > 0
+        ? `<div class="row" title="At the start of the owner's turn, each of their units here and the fortification heal this much"><span class="label">Regen</span>${icon('icon_health', 'regen')}${stats.regen}${sourcesHtml(statSources(state, pos, 'regen'))}</div>`
         : ''
     }
     <div class="row"><span class="label">Slots</span>

@@ -103,9 +103,12 @@ describe('placing units and buildings', () => {
     expect(reason(canPlace(s, P1, 'Inn', at))).toBe('ok');
   });
 
-  it('Mountains: no unit can be recruited there, even with a Road', () => {
-    const s = put(game(), P1, at, 'Mountains', 'Road');
-    expect(reason(canPlace(s, P1, 'Miner', at))).toBe('recruitLocation');
+  it('Mountains: a Miner can be recruited there once a Road makes room', () => {
+    const s = put(game(), P1, at, 'Mountains');
+    expect(reason(canPlace(s, P1, 'Miner', at))).not.toBe('ok');
+    put(s, P1, at, 'Road');
+    expect(reason(canPlace(s, P1, 'Miner', at))).toBe('ok');
+    expect(reason(canPlace(s, P1, 'Farmer', at))).toBe('recruitLocation');
   });
 
   it('units are recruited in settlements, or on the tiles their card names', () => {

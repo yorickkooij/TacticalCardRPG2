@@ -55,11 +55,11 @@ describe('card data integrity', () => {
 
   it('units have a type, attack and defense', () => {
     expect(getCard('Archer').combat).toEqual({ type: 'ranged', attack: 4, defense: 6 });
-    expect(getCard('Knight').combat).toEqual({ type: 'melee', attack: 5, defense: 8 });
-    expect(getCard('Assassin').combat).toEqual({ type: 'stealth', attack: 5, defense: 4 });
-    expect(getCard('Farmer').combat).toEqual({ type: 'melee', attack: 2, defense: 4 });
+    expect(getCard('Knight').combat).toEqual({ type: 'melee', attack: 3, defense: 8 });
+    expect(getCard('Assassin').combat).toEqual({ type: 'stealth', attack: 4, defense: 6 });
+    expect(getCard('Farmer').combat).toEqual({ type: 'melee', attack: 2, defense: 3 });
     expect(getCard('Lumberjack').combat).toEqual({ type: 'melee', attack: 2, defense: 3 });
-    expect(getCard('Miner').combat).toEqual({ type: 'melee', attack: 1, defense: 3 });
+    expect(getCard('Miner').combat).toEqual({ type: 'melee', attack: 2, defense: 3 });
   });
 
   it('has the redesigned costs', () => {

@@ -81,7 +81,7 @@ export type GameEvent =
   | { type: 'occupied'; player: PlayerId; from: Pos; to: Pos; units: number[] }
   | { type: 'siege'; pos: Pos; strikes: { uid: number; damage: number }[]; damage: number; left: number; max: number }
   | { type: 'fortificationFell'; pos: Pos }
-  /** End of turn: all damage on this tile wore off (unit defense and fortification points). */
+  /** Start of the owner's turn: the tile's regen healed this much (unit defense summed, fortification points). */
   | { type: 'healed'; pos: Pos; units: number; fortification: number }
   | {
       type: 'combatEnded';
@@ -155,7 +155,7 @@ export function validate(state: GameState, action: Action): Validation {
       }
       if (state.turn.phase !== 'place') return fail('wrongPhase');
       if (!player.hand.includes(action.card)) return fail('notInHand');
-      if (player.resources.ap < playApCost(action.card)) return fail('notEnoughAP');
+      if (player.resources.ap < playApCost(action.card, player)) return fail('notEnoughAP');
       return canPlace(state, action.player, action.card, action.pos);
     case 'draw':
       if (state.turn.phase !== 'place') return fail('wrongPhase');
@@ -177,9 +177,17 @@ export function validate(state: GameState, action: Action): Validation {
   }
 }
 
-/** Total AP needed to play a card from hand: the play cost plus any AP in the card's own cost. */
-export function playApCost(card: string): number {
-  return PLAY_AP_COST + (getCard(card).cost?.ap ?? 0);
+/**
+ * AP to play a card on top of its own cost: PLAY_AP_COST, +1 for every earlier play of the
+ * same unit card this game (killed units return to hand, so each comeback gets dearer).
+ */
+function playFee(card: string, player: Player): number {
+  return PLAY_AP_COST + (getCard(card).kind === 'unit' ? (player.played?.[card] ?? 0) : 0);
+}
+
+/** Total AP needed to play a card from hand: the play fee plus any AP in the card's own cost. */
+export function playApCost(card: string, player: Player): number {
+  return playFee(card, player) + (getCard(card).cost?.ap ?? 0);
 }
 
 function validateMove(state: GameState, a: Extract<Action, { type: 'move' }>): Validation {
@@ -221,7 +229,9 @@ export function apply(state: GameState, action: Action): ApplyResult {
       const uid = next.nextUid;
       const before = { ...player.resources };
       player.hand.splice(player.hand.indexOf(action.card), 1);
-      player.resources.ap -= PLAY_AP_COST;
+      player.resources.ap -= playFee(action.card, player);
+      if (getCard(action.card).kind === 'unit')
+        player.played = { ...player.played, [action.card]: (player.played?.[action.card] ?? 0) + 1 };
       forcePlace(next, action.player, action.card, action.pos, true);
       const replaced = getCard(action.card).upgrades;
       if (replaced) player.hand.push(replaced);
@@ -301,17 +311,6 @@ export function apply(state: GameState, action: Action): ApplyResult {
 
 /** Pass the turn on, then run the new player's harvest (mutates `state`). */
 export function startNextTurn(state: GameState, events: GameEvent[]): void {
-  // Like Magic: the Gathering, damage only lasts until the end of the turn.
-  for (let y = 0; y < state.height; y++)
-    for (let x = 0; x < state.width; x++) {
-      const tile = state.board[y]?.[x];
-      if (!tile) continue;
-      const units = tile.units.reduce((sum, u) => sum + u.damage, 0);
-      const fortification = tile.fortificationDamage ?? 0;
-      for (const u of tile.units) u.damage = 0;
-      delete tile.fortificationDamage;
-      if (units || fortification) events.push({ type: 'healed', pos: { x, y }, units, fortification });
-    }
   // AP doesn't carry over: whatever is left at the end of a turn is lost.
   const ending = findPlayer(state, state.turn.player)!;
   if (ending.resources.ap !== 0) {
@@ -332,6 +331,26 @@ export function startNextTurn(state: GameState, events: GameEvent[]): void {
   }
 }
 
+/** Damage is permanent: each of `player`'s tiles heals its units and fortification by its regen. */
+function heal(state: GameState, player: PlayerId, events: GameEvent[]): void {
+  for (let y = 0; y < state.height; y++)
+    for (let x = 0; x < state.width; x++) {
+      const tile = state.board[y]?.[x];
+      if (!tile || tile.owner !== player) continue;
+      const regen = tileStats(state, { x, y }).regen;
+      if (regen <= 0) continue;
+      let units = 0;
+      for (const u of tile.units) {
+        const amount = Math.min(regen, u.damage);
+        u.damage -= amount;
+        units += amount;
+      }
+      const fortification = Math.min(regen, tile.fortificationDamage ?? 0);
+      if (fortification) tile.fortificationDamage! -= fortification;
+      if (units || fortification) events.push({ type: 'healed', pos: { x, y }, units, fortification });
+    }
+}
+
 /** Start `player`'s turn. Returns false if they dropped out at the start of it (e.g. an empty deck). */
 export function beginTurn(state: GameState, player: PlayerId, round: number, events: GameEvent[]): boolean {
   if (!checkTurnStart(state, player, events)) return false;
@@ -339,6 +358,7 @@ export function beginTurn(state: GameState, player: PlayerId, round: number, eve
   // Fresh movement points for this player's units.
   for (const row of state.board) for (const tile of row) for (const u of tile?.units ?? []) if (u.owner === player) u.moved = 0;
   events.push({ type: 'turnStarted', player, round });
+  heal(state, player, events);
   harvestInto(state, player, events);
   if (round === 1) drawOpening(state, player, events);
   events.push({ type: 'phaseChanged', player, phase: 'place' });

@@ -36,6 +36,23 @@ describe('apply: place', () => {
     expect(types(events)).toEqual(['paid', 'placed']);
   });
 
+  it('a unit costs 1 AP more for every earlier play of that card', () => {
+    let s = withHand(put(game(), P1, at, 'City'), P1, ['Farmer', 'Farmer', 'Farmer', 'Fields']);
+    const play = (card: string, pos = at) => apply(s, { type: 'place', player: P1, card, pos });
+    let r = play('Farmer');
+    expect(r.events[0]).toMatchObject({ cost: { food: 1, ap: 1 } });
+    s = r.state;
+    r = play('Farmer');
+    expect(r.events[0]).toMatchObject({ cost: { food: 1, ap: 2 } });
+    s = r.state;
+    expect(r.state.players[0]!.played).toEqual({ Farmer: 2 });
+    r = play('Fields', east); // only units get dearer
+    expect(r.events[0]).toMatchObject({ cost: { ap: 1 } });
+    s = r.state;
+    s.players[0]!.resources.ap = 2;
+    expect(validate(s, { type: 'place', player: P1, card: 'Farmer', pos: at })).toEqual({ ok: false, reason: 'notEnoughAP' });
+  });
+
   it('rejects cards that are not in hand', () => {
     const s0 = put(game(), P1, at, 'Village');
     expect(validate(s0, { type: 'place', player: P1, card: 'Farmer', pos: at })).toEqual({
@@ -87,9 +104,8 @@ describe('harvest', () => {
     expect(state.players[0]!.resources.ap).toBe(BASE_AP);
   });
 
-  it('includes nearby-miner bonus on Mountains', () => {
-    const s0 = put(game(), P1, at, 'Mountains');
-    put(s0, P1, east, 'Village', 'Miner');
+  it('includes the Miner bonus on Mountains', () => {
+    const s0 = put(game(), P1, at, 'Mountains', 'Road', 'Miner');
     expect(harvestTotal(s0, P1).metal).toBe(1 + 1 + 1);
   });
 });

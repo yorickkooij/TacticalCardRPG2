@@ -98,6 +98,11 @@ export interface CardDef {
   buildingSlots?: number;
   /** Fortification points this card gives its tile (settlements and defensive buildings). */
   fortification?: number;
+  /**
+   * Points healed per turn on this card's tile (summed like fortification): each of the
+   * owner's units there and the fortification, at the start of the owner's turn.
+   */
+  regen?: number;
   /** Units only. */
   combat?: CombatStats;
   /** Units only: movement points per turn (default DEFAULT_MOVEMENT). */
@@ -133,6 +138,8 @@ export interface Player {
   deck: string[];
   /** Card ids in hand. */
   hand: string[];
+  /** Unit card id → times played this game (each replay costs 1 AP more). */
+  played?: Record<string, number>;
   /** Out of the game (a lose condition hit them); their turns are skipped. */
   lost?: boolean;
 }
@@ -180,7 +187,7 @@ export interface UnitInstance {
   card: string;
   owner: PlayerId;
   sprite: string;
-  /** Damage taken. Defense left = derived max defense - damage. */
+  /** Damage taken; it stays until healed by a tile's regen. Defense left = derived max defense - damage. */
   damage: number;
   /** Movement points spent this turn (reset when its owner's turn starts). */
   moved?: number;
@@ -201,7 +208,7 @@ export interface Tile {
   sprite: string;
   units: UnitInstance[];
   buildings: BuildingInstance[];
-  /** Fortification points the tile has lost (repaired 1 per owner's turn). */
+  /** Fortification points the tile has lost (repaired by its regen at the start of the owner's turn). */
   fortificationDamage?: number;
 }
 

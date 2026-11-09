@@ -17,12 +17,14 @@ const ICONS: Record<string, string> = {
   travelCost: 'icon_move',
   movement: 'icon_move',
   fortification: 'icon_fort',
+  regen: 'icon_health',
 };
 
 const MOD_LABEL: Record<string, string> = {
   ap: 'AP',
   travelCost: 'travel cost',
   fortification: 'fortification',
+  regen: 'healing per turn',
   movement: 'movement per turn',
   unitSlots: 'unit slots',
   buildingSlots: 'building slots',
@@ -68,6 +70,7 @@ export function cardTooltipHtml(def: CardDef): string {
     ...(isTile && !def.impassable ? [stat('travelCost', def.travelCost ?? 1)] : []),
     ...(!isTile && def.travelCost ? [stat('travelCost', def.travelCost, true)] : []),
     ...(def.fortification ? [stat('fortification', def.fortification, !isTile)] : []),
+    ...(def.regen ? [stat('regen', def.regen, !isTile)] : []),
   ];
   const synergies = (def.effects ?? [])
     .map((e) => {

@@ -292,7 +292,7 @@ function logEvents(events: GameEvent[]) {
         break;
       }
       case 'unitDied':
-        log(`${playerName(e.owner)}'s ${getCard(e.card).name} fell.`);
+        log(`${playerName(e.owner)}'s ${getCard(e.card).name} fell and returns to their hand.`);
         break;
       case 'captured':
         log(`${playerName(e.player)} captured ${getCard(e.card).name} at (${e.pos.x}, ${e.pos.y})!`, 'turn');
@@ -304,7 +304,7 @@ function logEvents(events: GameEvent[]) {
         log(`The fortification at (${e.pos.x}, ${e.pos.y}) fell!`, 'turn');
         break;
       case 'healed':
-        log(`End of turn: damage at (${e.pos.x}, ${e.pos.y}) wears off.`);
+        log(`(${e.pos.x}, ${e.pos.y}) heals${e.units ? ` ${e.units} unit damage` : ''}${e.units && e.fortification ? ' and' : ''}${e.fortification ? ` ${e.fortification} fortification` : ''}.`);
         break;
       case 'combatEnded':
         if (e.result === 'repelled') log('The attack was repelled.');

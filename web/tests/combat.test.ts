@@ -115,7 +115,7 @@ describe('the battle round', () => {
   });
 
   it('strike + counter: both hit once; the winning type deals +2', () => {
-    // Archer (ranged 4) at a Knight (melee 5): ranged beats melee
+    // Archer (ranged 4/6) at a Knight (melee 3/8): ranged beats melee
     const s0 = battle(['Village', 'Archer', 'Farmer'], ['Village', 'Knight', 'Assassin']);
     const { state, events } = run(s0, attack(), hit(unitUid(s0, A, 'Archer'), unitUid(s0, D, 'Knight')));
     expect(events.find((e) => e.type === 'exchange')).toMatchObject({
@@ -124,30 +124,30 @@ describe('the battle round', () => {
       attackerAdvantage: true,
       defenderAdvantage: false,
       damageToDefender: 6,
-      damageToAttacker: 5,
-      attackerDefense: 1,
+      damageToAttacker: 3,
+      attackerDefense: 3,
       defenderDefense: 2,
     });
     expect(state.combat).not.toBeNull(); // the Farmer can still attack
   });
 
   it('a bad match-up gets punished by the counter', () => {
-    // Archer at the Assassin (stealth beats ranged, +1 Knight ally): 5+1+2 kills it
+    // Archer at the Assassin (stealth beats ranged, +1 Knight ally): 4+1+2 kills it
     const s0 = battle(['Village', 'Archer'], ['Village', 'Knight', 'Assassin']);
     const { state, events } = run(s0, attack(), hit(unitUid(s0, A, 'Archer'), unitUid(s0, D, 'Assassin')));
-    expect(events.find((e) => e.type === 'exchange')).toMatchObject({ damageToAttacker: 8, defenderAdvantage: true });
+    expect(events.find((e) => e.type === 'exchange')).toMatchObject({ damageToAttacker: 7, defenderAdvantage: true });
     expect(events.at(-1)).toMatchObject({ type: 'combatEnded', result: 'repelled' });
     expect(getTile(state, A)!.units).toEqual([]);
   });
 
   it('no fight to the death: one exchange, damage stays after the battle', () => {
-    const s0 = battle(['Village', 'Knight'], ['Village', 'Knight']); // 5 each, defense 8
+    const s0 = battle(['Village', 'Knight'], ['Village', 'Knight']); // 3 each, defense 8
     const { state, events } = run(s0, attack(), hit(unitUid(s0, A, 'Knight'), unitUid(s0, D, 'Knight')));
     expect(types(events)).toEqual(['combatStarted', 'exchange', 'combatEnded']);
     expect(events.at(-1)).toMatchObject({ result: 'held' }); // every attacker has attacked
     expect(state.combat).toBeNull();
     const k = getTile(state, D)!.units[0]!;
-    expect(unitStats(state, D, k.uid)).toMatchObject({ maxDefense: 8, defense: 3 });
+    expect(unitStats(state, D, k.uid)).toMatchObject({ maxDefense: 8, defense: 5 });
   });
 
   it('several attackers can gang up on one defender', () => {
@@ -274,7 +274,7 @@ describe('fortification', () => {
     expect(fortificationLeft(s, { x: 3, y: 3 })).toBe(0);
   });
 
-  it('all damage wears off at the end of the turn', () => {
+  it("the owner's tiles heal by their regen when the owner's turn starts (Village: 2)", () => {
     const s0 = battle(['Village', 'Farmer'], ['Village', 'Knight']);
     // the Farmer dies, the Knight takes 2
     const { state } = run(s0, attack(), hit(unitUid(s0, A, 'Farmer'), unitUid(s0, D, 'Knight')));
@@ -286,5 +286,32 @@ describe('fortification', () => {
     expect(fortificationLeft(next, D)).toBe(3);
     expect(events.find((e) => e.type === 'healed')).toEqual({ type: 'healed', pos: D, units: 2, fortification: 2 });
     expect(knight.damage).toBe(2); // the old state is untouched
+  });
+
+  it('damage beyond the regen stays; tiles only heal on their own turn', () => {
+    const s0 = battle(['Village', 'Knight'], ['Fields', 'Knight']); // Village heals 2, Fields 1
+    getTile(s0, A)!.units[0]!.damage = 5;
+    getTile(s0, D)!.units[0]!.damage = 5;
+    const { state } = apply(s0, { type: 'endPhase', player: P1 }); // to P2's turn
+    expect(getTile(state, A)!.units[0]!.damage).toBe(5); // P1's tile waits for P1's turn
+    expect(getTile(state, D)!.units[0]!.damage).toBe(4);
+  });
+
+  it('a tile without regen does not heal', () => {
+    const s0 = battle(['Village'], ['Forest', 'Knight']);
+    getTile(s0, D)!.units[0]!.damage = 3;
+    const { state, events } = apply(s0, { type: 'endPhase', player: P1 });
+    expect(getTile(state, D)!.units[0]!.damage).toBe(3);
+    expect(types(events)).not.toContain('healed');
+  });
+});
+
+describe('killed units', () => {
+  it("return to their owner's hand", () => {
+    const s0 = battle(['Village', 'Archer'], ['Village', 'Knight']); // 6 dmg on the Knight
+    getTile(s0, D)!.units[0]!.damage = 2;
+    const { state } = run(s0, attack(), hit(unitUid(s0, A, 'Archer'), unitUid(s0, D, 'Knight')));
+    expect(getTile(state, D)!.units).toEqual([]);
+    expect(state.players[1]!.hand.at(-1)).toBe('Knight');
   });
 });

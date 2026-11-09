@@ -93,24 +93,15 @@ describe('tile synergies', () => {
     expect(tileStats(s, at).travelCost).toBe(2);
   });
 
-  it('Miner next to your Mountains: +1 metal on the Miner\'s tile', () => {
-    const s = put(game(), P1, at, 'Mountains');
-    put(s, P1, east, 'Village', 'Miner');
-    expect(tileStats(s, at).yield.metal).toBe(1); // the Mountains themselves are unchanged
-    expect(tileStats(s, east).yield.metal).toBe(2); // Miner 1 + bonus 1
+  it('Miner on Mountains: Mountains 1 + Miner 1 + bonus 1', () => {
+    const s = put(game(), P1, at, 'Mountains', 'Road', 'Miner');
+    expect(tileStats(s, at).yield.metal).toBe(3);
   });
 
-  it("Miner next to someone else's Mountains: no bonus", () => {
-    const s = put(game(), P2, at, 'Mountains');
+  it('Miner next to Mountains: no bonus', () => {
+    const s = put(game(), P1, at, 'Mountains');
     put(s, P1, east, 'Village', 'Miner');
     expect(tileStats(s, east).yield.metal).toBe(1);
-  });
-
-  it('Miner two tiles from Mountains: no bonus', () => {
-    const s = put(game(), P1, at, 'Mountains');
-    put(s, P1, east, 'Fields');
-    put(s, P1, farEast, 'Village', 'Miner');
-    expect(tileStats(s, farEast).yield.metal).toBe(1);
   });
 
   it('effects switch off again when their condition stops holding', () => {
@@ -124,7 +115,7 @@ describe('unit synergies', () => {
   it('base stats without allies', () => {
     const s = put(game(), P1, at, 'Village', 'Knight');
     const k = unitStats(s, at, unitUid(s, at, 'Knight'));
-    expect(k).toMatchObject({ type: 'melee', attack: 5, maxDefense: 8, defense: 8 });
+    expect(k).toMatchObject({ type: 'melee', attack: 3, maxDefense: 8, defense: 8 });
     expect(k.activeEffects).toEqual([]);
   });
 
@@ -132,23 +123,23 @@ describe('unit synergies', () => {
     const s = put(game(), P1, at, 'Village', 'Archer', 'Assassin');
     expect(unitStats(s, at, unitUid(s, at, 'Archer')).attack).toBe(5);
     // Assassin gets nothing from an Archer
-    expect(unitStats(s, at, unitUid(s, at, 'Assassin'))).toMatchObject({ attack: 5, defense: 4 });
+    expect(unitStats(s, at, unitUid(s, at, 'Assassin'))).toMatchObject({ attack: 4, defense: 6 });
   });
 
   it('Knight with Archer: +1 attack', () => {
     const s = put(game(), P1, at, 'Village', 'Knight', 'Archer');
-    expect(unitStats(s, at, unitUid(s, at, 'Knight')).attack).toBe(6);
+    expect(unitStats(s, at, unitUid(s, at, 'Knight')).attack).toBe(4);
   });
 
   it('Assassin with Knight: +1 attack', () => {
     const s = put(game(), P1, at, 'Village', 'Assassin', 'Knight');
-    expect(unitStats(s, at, unitUid(s, at, 'Assassin')).attack).toBe(6);
+    expect(unitStats(s, at, unitUid(s, at, 'Assassin')).attack).toBe(5);
   });
 
   it('Castle: every unit on the tile gets +1 attack', () => {
     const s = put(game(), P1, at, 'Village', 'Castle', 'Farmer', 'Miner');
     expect(unitStats(s, at, unitUid(s, at, 'Farmer')).attack).toBe(3);
-    expect(unitStats(s, at, unitUid(s, at, 'Miner')).attack).toBe(2);
+    expect(unitStats(s, at, unitUid(s, at, 'Miner')).attack).toBe(3);
   });
 
   it('Castle does not affect units on other tiles', () => {
@@ -160,7 +151,7 @@ describe('unit synergies', () => {
   it('bonuses stack: Knight + Archer + Castle', () => {
     const s = put(game(), P1, at, 'Village', 'Castle', 'Knight', 'Archer');
     const k = unitStats(s, at, unitUid(s, at, 'Knight'));
-    expect(k).toMatchObject({ attack: 7 });
+    expect(k).toMatchObject({ attack: 5 });
     expect(k.activeEffects.map((a) => a.effect.label).sort()).toEqual(['Archer ally', 'Castle']);
   });
 
