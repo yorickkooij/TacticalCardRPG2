@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GOALS, apply, checkAfterAction, createGame, createScenarioGame, getTile, validate } from '../src/core';
 import type { Action, GameEvent, GameState, Goals } from '../src/core';
-import { SCENARIOS } from '../src/data/scenarios';
+import { SANDBOX, SCENARIOS } from '../src/data/scenarios';
 import { emptyBoard4x4 } from '../src/data/scenarios/emptyBoard4x4';
-import { P1, P2, game, put, withHand } from './helpers';
+import { P1, P2, game, put, withHand, handUid, names } from './helpers';
 
 const run = (s: GameState, ...actions: Action[]) => actions.reduce((st, a) => apply(st, a).state, s);
 const end = (player: number): Action => ({ type: 'endPhase', player });
@@ -40,7 +40,7 @@ describe('win conditions', () => {
     const s = withGoals({ win: [{ type: 'buildings', count: 2, card: 'Inn' }] });
     put(s, P1, { x: 0, y: 0 }, 'City', 'Inn', 'Road');
     withHand(s, P1, ['Inn']);
-    const { state } = apply(s, { type: 'place', player: P1, card: 'Inn', pos: { x: 0, y: 0 } });
+    const { state } = apply(s, { type: 'place', player: P1, uid: handUid(s, P1, 'Inn'), pos: { x: 0, y: 0 } });
     expect(state.outcome).toEqual({
       winner: P1,
       reason: { type: 'win', condition: { type: 'buildings', count: 2, card: 'Inn' } },
@@ -54,7 +54,7 @@ describe('win conditions', () => {
     withHand(s, P1, ['Lumberjack']);
     let r = apply(s, { type: 'draw', player: P1 });
     expect(r.state.outcome).toBeNull();
-    r = apply(r.state, { type: 'place', player: P1, card: 'Lumberjack', pos: { x: 1, y: 0 } });
+    r = apply(r.state, { type: 'place', player: P1, uid: handUid(r.state, P1, 'Lumberjack'), pos: { x: 1, y: 0 } });
     expect(r.state.outcome?.winner).toBe(P1);
   });
 
@@ -184,15 +184,15 @@ describe('scenario goals', () => {
 
   it('the founding round does not count as elimination', () => {
     let s = createScenarioGame(emptyBoard4x4, { seed: 1 });
-    s = run(s, { type: 'place', player: P1, card: 'Village', pos: { x: 0, y: 0 } });
+    s = run(s, { type: 'place', player: P1, uid: handUid(s, P1, 'Village'), pos: { x: 0, y: 0 } });
     expect(s.outcome).toBeNull();
-    s = run(s, { type: 'place', player: P2, card: 'Village', pos: { x: 3, y: 3 } });
+    s = run(s, { type: 'place', player: P2, uid: handUid(s, P2, 'Village'), pos: { x: 3, y: 3 } });
     expect(s.outcome).toBeNull();
     expect(s.players.every((p) => !p.lost)).toBe(true);
   });
 
   it('every scenario has goals that refer to real tiles', () => {
-    for (const sc of SCENARIOS) {
+    for (const sc of [...SCENARIOS, ...SANDBOX]) {
       const s = createScenarioGame(sc, { seed: 1 });
       for (const c of s.goals.win) if (c.type === 'holdTile') expect(getTile(s, c.pos), sc.id).not.toBeNull();
     }

@@ -3,7 +3,7 @@ import { getCard } from './cards';
 import { evaluate } from './conditions';
 import { nextInt } from './rng';
 import { tileStats } from './stats';
-import type { CardDef, GameState, PlayerId, Pos, Resources } from './types';
+import type { CardDef, CardInstance, GameState, PlayerId, Pos, Resources } from './types';
 import { RESOURCES, isTileKind } from './types';
 
 export type PlaceError =
@@ -136,13 +136,15 @@ export function forcePlace(
   cardId: string,
   pos: Pos,
   pay = false,
+  /** The hand card being played: the board instance takes over its uid and play count. */
+  from?: CardInstance,
 ): GameState {
   const def = getCard(cardId);
   const sprites = [def.sprite, ...(def.spriteVariants ?? [])];
   const [index, rng] = nextInt(state.rng, sprites.length);
   state.rng = rng;
   const sprite = sprites[index] ?? def.sprite;
-  const uid = state.nextUid++;
+  const uid = from?.uid ?? state.nextUid++;
 
   if (pay && owner !== null) {
     const p = state.players.find((pl) => pl.id === owner);
@@ -153,14 +155,14 @@ export function forcePlace(
   if (isTileKind(def.kind)) {
     // an upgrade keeps what stood on the old tile (and its damage)
     const old = def.upgrades ? getTile(state, pos) : null;
-    setTile(state, pos, { units: [], buildings: [], ...old, uid, card: cardId, owner, sprite });
+    setTile(state, pos, { units: [], buildings: [], ...old, uid, card: cardId, owner, sprite, plays: from?.plays ?? 0 });
     return state;
   }
 
   const tile = getTile(state, pos);
   if (!tile) throw new Error(`No tile at ${pos.x},${pos.y} to place ${cardId} on`);
   if (owner === null) throw new Error('Units and buildings need an owner');
-  if (def.kind === 'unit') tile.units.push({ uid, card: cardId, owner, sprite, damage: 0 });
+  if (def.kind === 'unit') tile.units.push({ uid, card: cardId, owner, sprite, damage: 0, plays: from?.plays ?? 0 });
   else tile.buildings.push({ uid, card: cardId, owner, sprite });
   return state;
 }

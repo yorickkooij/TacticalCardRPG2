@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text, TilingSprite } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
 import { attackTargets, canActFrom, canPlace, fortificationLeft, getCard, getTile, isTileKind, movementLeft, quadrantBounds, quadrantOf, siegeDamage, stepCost, tileStats, tiles, validate, withinReach } from '../core';
-import type { Allowance, GameEvent, GameState, Phase, PlayerId, Pos, Route } from '../core';
+import type { Allowance, CardInstance, GameEvent, GameState, Phase, PlayerId, Pos, Route } from '../core';
 import { RESOURCE_ICON, boardAsset, cardAsset, iconAsset, tex } from './assets';
 import { CARD_SIZE, createCardView } from './cardView';
 import { easeInCubic, easeOutBack, easeOutCubic, tween, wait } from './tween';
@@ -13,7 +13,7 @@ const INSET = (CELL - CARD_SIZE) / 2;
 export interface BoardViewOptions {
   activePlayer: PlayerId;
   /** Card currently selected in the hand/palette, if any. */
-  selectedCard: string | null;
+  selectedCard: CardInstance | null;
   /** Tile pinned in the info panel. */
   selectedPos: Pos | null;
   phase: Phase;
@@ -338,9 +338,10 @@ export class BoardView {
         const py = y * CELL + INSET;
 
         if (selectedCard) {
-          const ok = validate(s, { type: 'place', player: activePlayer, card: selectedCard, pos }).ok;
+          const ok = validate(s, { type: 'place', player: activePlayer, uid: selectedCard.uid, pos }).ok;
           if (!ok) continue;
-          if (isTileKind(getCard(selectedCard).kind) && !getCard(selectedCard).upgrades) {
+          const def = getCard(selectedCard.card);
+          if (isTileKind(def.kind) && !def.upgrades) {
             const spot = new Sprite(tex(boardAsset('emptyspot')));
             spot.position.set(px, py);
             this.overlay.addChild(spot);
@@ -418,7 +419,7 @@ export class BoardView {
     }
 
     if (selectedCard) {
-      const ok = validate(this.state, { type: 'place', player: activePlayer, card: selectedCard, pos: p }).ok;
+      const ok = validate(this.state, { type: 'place', player: activePlayer, uid: selectedCard.uid, pos: p }).ok;
       if (!ok) {
         const g = new Graphics().rect(px, py, CARD_SIZE, CARD_SIZE).fill({ color: 0xff3030, alpha: 0.25 });
         this.hoverLayer.addChild(g);

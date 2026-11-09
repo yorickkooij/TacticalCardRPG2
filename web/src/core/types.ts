@@ -5,8 +5,11 @@ export const RESOURCES = ['food', 'wood', 'metal', 'ap'] as const;
 export type Resource = (typeof RESOURCES)[number];
 export type Resources = Record<Resource, number>;
 
-/** A unit's fighting style. Each beats one other: ranged > melee > stealth > ranged. */
-export const ATTACK_TYPES = ['melee', 'ranged', 'stealth'] as const;
+/**
+ * A unit's fighting style. Each beats one other: ranged > melee > stealth > ranged.
+ * Neutral (workers, townsfolk) beats nothing and nothing beats it.
+ */
+export const ATTACK_TYPES = ['melee', 'ranged', 'stealth', 'neutral'] as const;
 export type AttackType = (typeof ATTACK_TYPES)[number];
 
 export interface CombatStats {
@@ -68,7 +71,7 @@ export interface Effect {
   /**
    * Who receives the modifiers:
    * - 'self' (default): the card that owns the effect
-   * - 'unitsHere': every unit on the same tile (e.g. Castle)
+   * - 'unitsHere': every other unit on the same tile (e.g. Castle, Queen)
    */
   target?: 'self' | 'unitsHere';
   add: Modifiers;
@@ -98,8 +101,17 @@ export interface CardDef {
   buildingSlots?: number;
   /** Fortification points this card gives its tile (settlements and defensive buildings). */
   fortification?: number;
+  /**
+   * Points healed per turn on this card's tile (summed like fortification): each of the
+   * owner's units there and the fortification, at the start of the owner's turn.
+   */
+  regen?: number;
   /** Units only. */
   combat?: CombatStats;
+  /** Units only: an attack hits every defending unit; only the chosen target strikes back. */
+  hitsAll?: boolean;
+  /** Units only: all its damage heals at the end of every turn (anyone's), so it must die in one. */
+  regenerates?: boolean;
   /** Units only: movement points per turn (default DEFAULT_MOVEMENT). */
   movement?: number;
   /**
@@ -124,17 +136,30 @@ export interface CardDef {
 
 export type PlayerId = number;
 
+/**
+ * One physical card in a deck or hand. Played onto the board it keeps its uid (a unit's uid
+ * is its card's uid), so a killed unit returns to hand as the same card.
+ */
+export interface CardInstance {
+  uid: number;
+  /** Card id (CardDef.id). */
+  card: string;
+  /** Times this card has been played this game (each replay of a unit costs 1 AP more). */
+  plays: number;
+}
+
 export interface Player {
   id: PlayerId;
   name: string;
   color: string;
   resources: Resources;
-  /** Card ids; the last element is the top of the deck. */
-  deck: string[];
-  /** Card ids in hand. */
-  hand: string[];
+  /** The last element is the top of the deck. */
+  deck: CardInstance[];
+  hand: CardInstance[];
   /** Out of the game (a lose condition hit them); their turns are skipped. */
   lost?: boolean;
+  /** Held by the game, not a person: their turn heals and harvests, then passes straight on. */
+  idle?: boolean;
 }
 
 /**
@@ -180,8 +205,10 @@ export interface UnitInstance {
   card: string;
   owner: PlayerId;
   sprite: string;
-  /** Damage taken. Defense left = derived max defense - damage. */
+  /** Damage taken; it stays until healed by a tile's regen. Defense left = derived max defense - damage. */
   damage: number;
+  /** Times its card has been played (carried back to hand when the unit dies). */
+  plays?: number;
   /** Movement points spent this turn (reset when its owner's turn starts). */
   moved?: number;
 }
@@ -201,7 +228,9 @@ export interface Tile {
   sprite: string;
   units: UnitInstance[];
   buildings: BuildingInstance[];
-  /** Fortification points the tile has lost (repaired 1 per owner's turn). */
+  /** Times its card has been played (carried back to hand when a City replaces it). */
+  plays?: number;
+  /** Fortification points the tile has lost (repaired by its regen at the start of the owner's turn). */
   fortificationDamage?: number;
 }
 
@@ -331,6 +360,18 @@ export interface Scenario {
   startingResources?: Resources;
   /** Card id → copies. Every player gets the same deck, shuffled separately. */
   deck?: Record<string, number>;
+  /**
+   * Players held by the game: their units only defend and their turns pass on their own.
+   * Scope the human's lose conditions to them (`players: [1]`), or an idle player with no
+   * deck loses on `deckEmpty` at once.
+   */
+  idle?: PlayerId[];
+  /**
+   * Cards drawn first, in this order, before the shuffled `deck` (and on top of it). The
+   * opening draw takes the first few. Lets a scenario introduce cards turn by turn.
+   * Shuffling the deck in play mixes these in too.
+   */
+  deckTop?: string[];
   startingHand?: string[];
   /** Tiles already on the board (neutral ones make good holdTile objectives). */
   tiles?: PresetTile[];

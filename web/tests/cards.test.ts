@@ -22,9 +22,10 @@ function referencedCards(c: Condition | undefined): string[] {
 }
 
 describe('card data integrity', () => {
-  it('contains every card from the original cardDef.xml', () => {
+  it('contains every card from the original cardDef.xml, plus the new units', () => {
     const expected = [
       'Archer', 'Knight', 'Assassin', 'Farmer', 'Lumberjack', 'Miner',
+      'Townsfolk', 'PlagueDoctor', 'King', 'Queen', 'Jester', 'Witch', 'Werewolf', 'Vampire',
       'Village', 'City',
       'Road', 'TownSquare', 'Inn', 'Harbour', 'Church', 'School', 'Castle',
       'Fields', 'Volcano', 'Mountains', 'Forest', 'Ocean', 'Lake',
@@ -54,12 +55,15 @@ describe('card data integrity', () => {
   });
 
   it('units have a type, attack and defense', () => {
-    expect(getCard('Archer').combat).toEqual({ type: 'ranged', attack: 4, defense: 6 });
-    expect(getCard('Knight').combat).toEqual({ type: 'melee', attack: 5, defense: 8 });
-    expect(getCard('Assassin').combat).toEqual({ type: 'stealth', attack: 5, defense: 4 });
-    expect(getCard('Farmer').combat).toEqual({ type: 'melee', attack: 2, defense: 4 });
-    expect(getCard('Lumberjack').combat).toEqual({ type: 'melee', attack: 2, defense: 3 });
-    expect(getCard('Miner').combat).toEqual({ type: 'melee', attack: 1, defense: 3 });
+    expect(getCard('Archer').combat).toEqual({ type: 'ranged', attack: 4, defense: 4 });
+    expect(getCard('Knight').combat).toEqual({ type: 'melee', attack: 3, defense: 6 });
+    expect(getCard('Assassin').combat).toEqual({ type: 'stealth', attack: 3, defense: 5 });
+    expect(getCard('Farmer').combat).toEqual({ type: 'neutral', attack: 1, defense: 2 });
+    expect(getCard('Lumberjack').combat).toEqual({ type: 'neutral', attack: 1, defense: 2 });
+    expect(getCard('Miner').combat).toEqual({ type: 'neutral', attack: 1, defense: 2 });
+    expect(getCard('Townsfolk').combat).toEqual({ type: 'melee', attack: 2, defense: 3 });
+    expect(getCard('Queen').combat).toEqual({ type: 'neutral', attack: 2, defense: 8 });
+    expect(getCard('King').combat).toEqual({ type: 'melee', attack: 4, defense: 9 });
   });
 
   it('has the redesigned costs', () => {

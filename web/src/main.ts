@@ -1,6 +1,6 @@
 import { Application } from 'pixi.js';
 import { apply, attackTargets, createScenarioGame, getCard, getTile, groupAllowance, hasMovesLeft, hasPlaysLeft, movementLeft, routesFrom, validate } from './core';
-import type { Action, GameEvent, GameState, Player, PlayerId, Pos } from './core';
+import type { Action, CardInstance, GameEvent, GameState, Player, PlayerId, Pos, Scenario } from './core';
 import { loadTextures } from './render/assets';
 import { BoardView, moveTargets } from './render/boardView';
 import type { MovePlan } from './render/boardView';
@@ -12,7 +12,8 @@ import { playSound } from './ui/sound';
 import { REASON_TEXT, escapeHtml } from './ui/text';
 import { CombatDialog } from './ui/combatDialog';
 import { lossText, outcomeText } from './ui/goalsText';
-import { DEFAULT_SCENARIO, SCENARIOS, getScenario } from './data/scenarios';
+import { DEFAULT_SCENARIO, SANDBOX, SCENARIOS, getScenario } from './data/scenarios';
+import { isUnlocked, loadCleared, markCleared } from './data/progress';
 
 // Milestone 3: hot-seat game loop.
 // Turn = harvest (automatic) → place (draw + play cards) → move (milestone 4) → next player.
@@ -32,7 +33,11 @@ const el = {
   selectionBody: $('selection-body'),
   status: $('status'),
   newGame: $<HTMLButtonElement>('new-game'),
-  scenario: $<HTMLSelectElement>('scenario'),
+  scenarios: $('scenarios'),
+  scenarioList: $('scenario-list'),
+  openScenarios: $<HTMLButtonElement>('open-scenarios'),
+  scenariosClose: $<HTMLButtonElement>('scenarios-close'),
+  gameoverScenarios: $<HTMLButtonElement>('gameover-scenarios'),
   log: $('log'),
   pass: $('pass'),
   gameover: $('gameover'),
@@ -73,6 +78,8 @@ interface UiState {
 }
 
 let ui: UiState;
+/** Scenario that New game / Retry (re)starts. */
+let scenarioId = DEFAULT_SCENARIO.id;
 let board: BoardView;
 let app: Application;
 const combat = new CombatDialog($('combat'), {
@@ -90,7 +97,7 @@ const combat = new CombatDialog($('combat'), {
 const active = (): Player => ui.game.players.find((p) => p.id === ui.game.turn.player)!;
 const playerName = (id: PlayerId) => ui.game.players.find((p) => p.id === id)?.name ?? `P${id}`;
 /** The hand card being played (selected, or being dragged). */
-const selectedCard = (): string | null => {
+const selectedCard = (): CardInstance | null => {
   const phase = ui.game.turn.phase;
   return ui.selectedIndex !== null && !ui.handHidden && (phase === 'place' || phase === 'setup')
     ? (active().hand[ui.selectedIndex] ?? null)
@@ -110,7 +117,7 @@ function foundingPrompt() {
 }
 
 function newGame() {
-  const scenario = el.scenario.value ? getScenario(el.scenario.value) : DEFAULT_SCENARIO;
+  const scenario = getScenario(scenarioId);
   ui = {
     game: createScenarioGame(scenario),
     selectedIndex: null,
@@ -176,7 +183,7 @@ function renderInfo() {
   const card = hoverHandIndex !== null ? active().hand[hoverHandIndex] : undefined;
   const cardEl = card ? el.hand.querySelector<HTMLElement>(`.hand-card[data-index="${hoverHandIndex}"] .card`) : null;
   if (card && cardEl) {
-    hoverCard.show(`card:${hoverHandIndex}:${card}`, () => cardInfoHtml(card), cardEl.getBoundingClientRect(), 'above');
+    hoverCard.show(`card:${card.uid}`, () => cardInfoHtml(card.card), cardEl.getBoundingClientRect(), 'above');
     return;
   }
   // Board: the hovered tile, or the one pinned by clicking (also how touch screens see info).
@@ -292,7 +299,7 @@ function logEvents(events: GameEvent[]) {
         break;
       }
       case 'unitDied':
-        log(`${playerName(e.owner)}'s ${getCard(e.card).name} fell.`);
+        log(`${playerName(e.owner)}'s ${getCard(e.card).name} fell and returns to their hand.`);
         break;
       case 'captured':
         log(`${playerName(e.player)} captured ${getCard(e.card).name} at (${e.pos.x}, ${e.pos.y})!`, 'turn');
@@ -304,7 +311,7 @@ function logEvents(events: GameEvent[]) {
         log(`The fortification at (${e.pos.x}, ${e.pos.y}) fell!`, 'turn');
         break;
       case 'healed':
-        log(`End of turn: damage at (${e.pos.x}, ${e.pos.y}) wears off.`);
+        log(`(${e.pos.x}, ${e.pos.y}) heals${e.units ? ` ${e.units} unit damage` : ''}${e.units && e.fortification ? ' and' : ''}${e.fortification ? ` ${e.fortification} fortification` : ''}.`);
         break;
       case 'combatEnded':
         if (e.result === 'repelled') log('The attack was repelled.');
@@ -371,8 +378,8 @@ async function dispatch(action: Action): Promise<boolean> {
   if (action.type === 'place') {
     // keep selecting the same card type if another copy is in hand (same player only: in the
     // founding round the turn passes on, and the next player picks their own card)
-    const card = action.card;
-    const idx = active().id === action.player ? active().hand.indexOf(card) : -1;
+    const card = events.find((e) => e.type === 'placed')?.card;
+    const idx = active().id === action.player ? active().hand.findIndex((c) => c.card === card) : -1;
     ui.selectedIndex = idx >= 0 ? idx : null;
     if (idx < 0) setStatus(null);
   } else if (action.type === 'move') {
@@ -442,11 +449,31 @@ function movementOver(): boolean {
   return g.turn.phase === 'move' && !g.combat && !combat.open && !g.outcome && !hasMovesLeft(g, g.turn.player);
 }
 
+/** Scenario list: number, description, cleared tick; locked rows can't be picked. */
+function showScenarios() {
+  const cleared = loadCleared();
+  const ids = SCENARIOS.map((sc) => sc.id);
+  const row = (sc: Scenario, num: string, locked: boolean) =>
+    `<li><button type="button" data-id="${escapeHtml(sc.id)}"${locked ? ' disabled' : ''}${sc.id === scenarioId ? ' class="current"' : ''} title="${escapeHtml(sc.name)}">
+      <span class="scenario-num">${num}</span>
+      <span class="scenario-desc"><b>${escapeHtml(sc.name)}</b> ${escapeHtml(sc.description)}</span>
+      <input type="checkbox" disabled${cleared.has(sc.id) ? ' checked' : ''} aria-label="Cleared" />
+    </button></li>`;
+  el.scenarioList.innerHTML =
+    SCENARIOS.map((sc, i) => row(sc, String(i + 1), !isUnlocked(ids, cleared, i))).join('') +
+    '<li class="scenario-heading">Sandbox</li>' +
+    SANDBOX.map((sc) => row(sc, '–', false)).join('');
+  el.scenarios.hidden = false;
+  el.scenarioList.querySelector<HTMLButtonElement>('button.current:not(:disabled)')?.focus();
+}
+
 /** Victory/defeat screen; the board stays visible behind it ("View the board" closes it). */
 function showGameOver(events: GameEvent[]) {
   const outcome = ui.game.outcome!;
   const { title, detail } = outcomeText(ui.game, outcome);
   const winner = ui.game.players.find((p) => p.id === outcome.winner);
+  // shortcut: player 1 counts as "you" in hot-seat; revisit once there is an AI opponent
+  if (outcome.winner === ui.game.players[0]?.id) markCleared(scenarioId);
   el.gameoverTitle.textContent = title;
   el.gameoverTitle.style.setProperty('--pc', winner?.color ?? '#5b4a36');
   el.gameoverDetail.textContent = detail;
@@ -454,7 +481,7 @@ function showGameOver(events: GameEvent[]) {
     .flatMap((e) => (e.type === 'playerLost' ? [`<li>${escapeHtml(lossText(ui.game, e.player, e.reason))}</li>`] : []))
     .join('');
   el.gameover.hidden = false;
-  el.gameoverNew.focus();
+  el.gameoverScenarios.focus();
   setStatus(`<b>${escapeHtml(title)}</b> ${escapeHtml(detail)}`);
 }
 
@@ -462,6 +489,8 @@ const FIGHT_ACTIONS = new Set<Action['type']>(['attack', 'strike', 'endBattle', 
 
 /** Pass-the-device cover: hides the hand until the next player taps Start. */
 async function passDevice(title: string, detail: string, color: string, shown?: GameState) {
+  // one person at the device (solo, or against idle players): nothing to hide
+  if (ui.game.players.filter((p) => !p.idle && !p.lost).length <= 1) return;
   ui.handHidden = true;
   renderAll(shown);
   el.passTitle.textContent = title;
@@ -501,7 +530,7 @@ function selectHandCard(index: number) {
   const card = selectedCard();
   if (card) {
     playSound('card', 0.4);
-    setStatus(`Playing <b>${escapeHtml(getCard(card).name)}</b> — click a highlighted spot.`);
+    setStatus(`Playing <b>${escapeHtml(getCard(card.card).name)}</b> — click a highlighted spot.`);
   } else setStatus(null);
   renderAll();
 }
@@ -532,7 +561,7 @@ const handDrag = new HandDrag({
       renderAll();
       return;
     }
-    const placed = await dispatch({ type: 'place', player: active().id, card, pos });
+    const placed = await dispatch({ type: 'place', player: active().id, uid: card.uid, pos });
     // A dropped card is done: don't keep the next copy selected as clicking does.
     ui.selectedIndex = null;
     if (!placed) renderAll();
@@ -549,7 +578,7 @@ function pressHandCard(index: number, e: PointerEvent) {
   handPressPointer = e.pointerType;
   if (ui.busy) return;
   const card = active().hand[index];
-  if (card) handDrag.press(index, e, dragGhostHtml(card));
+  if (card) handDrag.press(index, e, dragGhostHtml(card.card));
 }
 
 function cancelSelection() {
@@ -568,7 +597,7 @@ async function boardClick(pos: Pos) {
   if (ui.busy) return;
   const card = selectedCard();
   if (card) {
-    await dispatch({ type: 'place', player: active().id, card, pos });
+    await dispatch({ type: 'place', player: active().id, uid: card.uid, pos });
     return;
   }
 
@@ -628,8 +657,8 @@ function boardHover(pos: Pos | null) {
   }
   const card = selectedCard();
   if (card && pos) {
-    const v = validate(ui.game, { type: 'place', player: active().id, card, pos });
-    const name = escapeHtml(getCard(card).name);
+    const v = validate(ui.game, { type: 'place', player: active().id, uid: card.uid, pos });
+    const name = escapeHtml(getCard(card.card).name);
     if (v.ok) setStatus(`Play <b>${name}</b> at (${pos.x}, ${pos.y}).`);
     else setStatus(`Can't play ${name} here: ${REASON_TEXT[v.reason]}.`, 'error');
   }
@@ -691,10 +720,6 @@ async function main() {
     onRightClick: cancelSelection,
   });
 
-  el.scenario.innerHTML = SCENARIOS.map(
-    (sc) => `<option value="${escapeHtml(sc.id)}" title="${escapeHtml(sc.description)}">${escapeHtml(sc.name)}</option>`,
-  ).join('');
-  el.scenario.value = DEFAULT_SCENARIO.id;
 
   newGame();
   renderAll();
@@ -727,6 +752,17 @@ async function main() {
   el.turn.shuffle.addEventListener('click', () => void dispatch({ type: 'shuffle', player: active().id }));
   el.turn.endPhase.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
   el.toastAction.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
+  el.openScenarios.addEventListener('click', showScenarios);
+  el.gameoverScenarios.addEventListener('click', showScenarios);
+  el.scenariosClose.addEventListener('click', () => (el.scenarios.hidden = true));
+  el.scenarioList.addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]')?.dataset.id;
+    if (!id) return;
+    scenarioId = id;
+    el.scenarios.hidden = true;
+    el.newGame.click();
+  });
+  showScenarios();
   el.gameoverView.addEventListener('click', () => (el.gameover.hidden = true));
   el.gameoverNew.addEventListener('click', () => {
     el.gameover.hidden = true;

@@ -24,6 +24,8 @@ export interface TileStats {
   travelCost: number | null;
   /** Full fortification points (0 = undefended once its units are gone). */
   fortification: number;
+  /** Healed per turn for each of the owner's units here and for the fortification. */
+  regen: number;
   activeEffects: ActiveEffect[];
 }
 
@@ -64,10 +66,10 @@ export function activeEffectsOnTile(state: GameState, pos: Pos): ActiveEffect[] 
   return result;
 }
 
-/** Active effects that modify the given unit: its own 'self' effects plus any 'unitsHere'. */
+/** Active effects that modify the given unit: its own 'self' effects plus other cards' 'unitsHere' auras. */
 export function effectsOnUnit(active: ActiveEffect[], unit: UnitInstance): ActiveEffect[] {
   return active.filter((a) =>
-    (a.effect.target ?? 'self') === 'self' ? a.sourceUid === unit.uid : a.effect.target === 'unitsHere',
+    (a.effect.target ?? 'self') === 'self' ? a.sourceUid === unit.uid : a.sourceUid !== unit.uid,
   );
 }
 
@@ -81,6 +83,7 @@ export function tileStats(state: GameState, pos: Pos): TileStats {
   let buildingSlots = def.buildingSlots ?? 0;
   let travel = def.travelCost ?? 1;
   let fortification = def.fortification ?? 0;
+  let regen = def.regen ?? 0;
 
   addResources(yields, def.yield);
   for (const contained of [...tile.buildings, ...tile.units]) {
@@ -90,6 +93,7 @@ export function tileStats(state: GameState, pos: Pos): TileStats {
     buildingSlots += c.buildingSlots ?? 0;
     travel += c.travelCost ?? 0;
     fortification += c.fortification ?? 0;
+    regen += c.regen ?? 0;
   }
 
   // Every active effect contributes its tile-level modifiers once per recipient:
@@ -112,6 +116,7 @@ export function tileStats(state: GameState, pos: Pos): TileStats {
     buildingSlots: Math.max(0, buildingSlots),
     travelCost: def.impassable ? null : Math.max(0, travel),
     fortification: Math.max(0, fortification),
+    regen: Math.max(0, regen),
     activeEffects: active,
   };
 }
@@ -126,7 +131,7 @@ export interface StatSource {
  * Where a tile's travel cost or fortification comes from: the tile itself, then everything
  * on it, then active effects. Sums to the tileStats value before the floor at 0.
  */
-export function statSources(state: GameState, pos: Pos, stat: 'travelCost' | 'fortification'): StatSource[] {
+export function statSources(state: GameState, pos: Pos, stat: 'travelCost' | 'fortification' | 'regen'): StatSource[] {
   const tile = requireTile(state, pos);
   const def = getCard(tile.card);
   const sources: StatSource[] = [{ label: def.name, amount: def[stat] ?? (stat === 'travelCost' ? 1 : 0) }];

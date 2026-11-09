@@ -1,4 +1,4 @@
-import { ADVANTAGE_BONUS, exchangeDamage, fortificationLeft, getCard, getTile, hasAdvantage, tileStats, unitStats } from '../core';
+import { ADVANTAGE_MULTIPLIER, exchangeDamage, fortificationLeft, getCard, getTile, hasAdvantage, tileStats, unitStats } from '../core';
 import type { Action, AttackType, GameEvent, GameState, Player, PlayerId, Pos } from '../core';
 import { cardHtml } from './cardHtml';
 import { playSound } from './sound';
@@ -19,8 +19,8 @@ export interface CombatHost {
 
 type Result = Extract<GameEvent, { type: 'combatEnded' }>;
 
-const ATTACK_ICON: Record<AttackType, string> = { melee: 'icon_melee', ranged: 'icon_ranged', stealth: 'icon_stealth' };
-const ATTACK_LABEL: Record<AttackType, string> = { melee: 'Melee', ranged: 'Ranged', stealth: 'Stealth' };
+const ATTACK_ICON: Record<AttackType, string> = { melee: 'icon_melee', ranged: 'icon_ranged', stealth: 'icon_stealth', neutral: 'icon_neutral' };
+const ATTACK_LABEL: Record<AttackType, string> = { melee: 'Melee', ranged: 'Ranged', stealth: 'Stealth', neutral: 'Neutral' };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -155,7 +155,7 @@ export class CombatDialog {
 
   private fortificationHtml(left: number, max: number): string {
     return `<div class="fortification ${left <= 0 ? 'fallen' : ''}"
-        title="Once the defending units are gone, attacks can hit the tile: each strikes the fortification for its attack. All damage wears off at the end of the turn.">
+        title="Once the defending units are gone, attacks can hit the tile: each strikes the fortification for its attack. Damage stays until healed by the tile's regen.">
       <span class="label">Fortification <b class="fort-left">${left}</b>/${max}</span>
       <span class="hp"><i style="width:${Math.round((100 * left) / max)}%"></i></span>
     </div>`;
@@ -352,19 +352,28 @@ export class CombatDialog {
 
     const ms = 2200;
     const width = el.clientWidth;
-    // ease out, then back in (XNA EaseOutIn sine): fast in, a beat face to face, fast out
+    // Each unit eases out, then back in (XNA EaseOutIn sine): fast in, a beat face to face,
+    // fast out. The leading unit goes first and the rest follow a beat apart, each with
+    // its own timing, so the army doesn't move as one block.
+    const stagger = 140;
     const glide = (army: HTMLElement, rightward: boolean) => {
       const w = army.offsetWidth;
       const [start, end] = rightward ? [-w, width] : [width, -w];
       const mid = (width - w) / 2;
-      return army.animate(
-        [
-          { transform: `translateX(${start}px)`, easing: 'cubic-bezier(0.61, 1, 0.88, 1)' },
-          { transform: `translateX(${mid}px)`, offset: 0.5, easing: 'cubic-bezier(0.12, 0, 0.39, 0)' },
-          { transform: `translateX(${end}px)` },
-        ],
-        { duration: ms, fill: 'forwards' },
-      ).finished;
+      const units = [...army.children] as HTMLElement[];
+      return Promise.all(
+        units.map((unit, i) => {
+          const order = rightward ? units.length - 1 - i : i; // the unit in front leads
+          return unit.animate(
+            [
+              { transform: `translateX(${start}px)`, easing: 'cubic-bezier(0.61, 1, 0.88, 1)' },
+              { transform: `translateX(${mid}px)`, offset: 0.45 + Math.random() * 0.1, easing: 'cubic-bezier(0.12, 0, 0.39, 0)' },
+              { transform: `translateX(${end}px)` },
+            ],
+            { duration: ms * (0.92 + Math.random() * 0.16), delay: order * stagger, fill: 'both' },
+          ).finished;
+        }),
+      );
     };
     const [enemy, mine] = [...el.querySelectorAll<HTMLElement>('.army')];
     setTimeout(() => playSound('swords', 0.5), ms / 2);
@@ -390,7 +399,10 @@ export class CombatDialog {
   private async animateExchange(e: Extract<GameEvent, { type: 'exchange' }>) {
     const a = this.card('mine', e.attackerUnit);
     const d = this.card('enemy', e.defenderUnit);
-    if (!a || !d) return;
+    if (!d) return;
+    // a Witch's curse spreading to the other defenders: just the hit, no clash or strike back
+    if (e.splash) return this.hit(d, e.attackerType, e.attackerAdvantage, e.damageToDefender, e.defenderDefense);
+    if (!a) return;
     void this.lunge(a, d);
     await sleep(250);
     // clash between the two (XNA ClashEffect + swords sound)
@@ -400,8 +412,7 @@ export class CombatDialog {
     await Promise.all([
       this.hit(d, e.attackerType, e.attackerAdvantage, e.damageToDefender, e.defenderDefense),
       this.hit(a, e.defenderType, e.defenderAdvantage, e.damageToAttacker, e.attackerDefense),
-    ]);
-    await sleep(300);
+    ]);    await sleep(300);
   }
 
   /** Play an `attack`-type hit landing on `fighter`. */
@@ -410,7 +421,7 @@ export class CombatDialog {
       this.floatText(fighter, 'No damage', 'blocked');
       return;
     }
-    if (attack === 'melee') {
+    if (attack === 'melee' || attack === 'neutral') {
       const n = 1 + Math.floor(Math.random() * 3);
       const fx = document.createElement('div');
       fx.className = 'fx slash';
@@ -489,4 +500,4 @@ function syntheticCombat(e: Extract<GameEvent, { type: 'combatStarted' }>) {
   return { attacker: e.attacker, defender: e.defender, from: e.from, to: e.to, stage: 'attack' as const, spent: [] };
 }
 
-const TRIANGLE = `${icon('icon_ranged2', 'Ranged')} beats ${icon('icon_melee2', 'Melee')} beats ${icon('icon_stealth2', 'Stealth')} beats ${icon('icon_ranged2', 'Ranged')}: the winning type deals +${ADVANTAGE_BONUS} damage.`;
+const TRIANGLE = `${icon('icon_ranged2', 'Ranged')} beats ${icon('icon_melee2', 'Melee')} beats ${icon('icon_stealth2', 'Stealth')} beats ${icon('icon_ranged2', 'Ranged')}: the winning type deals ${ADVANTAGE_MULTIPLIER}× damage. ${icon('icon_neutral2', 'Neutral')} Neutral units neither get nor give the bonus.`;

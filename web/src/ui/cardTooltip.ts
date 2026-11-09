@@ -12,17 +12,20 @@ const ICONS: Record<string, string> = {
   melee: 'icon_melee2',
   ranged: 'icon_ranged2',
   stealth: 'icon_stealth2',
+  neutral: 'icon_neutral2',
   unitSlots: 'icon_units',
   buildingSlots: 'icon_buildings',
   travelCost: 'icon_move',
   movement: 'icon_move',
   fortification: 'icon_fort',
+  regen: 'icon_health',
 };
 
 const MOD_LABEL: Record<string, string> = {
   ap: 'AP',
   travelCost: 'travel cost',
   fortification: 'fortification',
+  regen: 'healing per turn',
   movement: 'movement per turn',
   unitSlots: 'unit slots',
   buildingSlots: 'building slots',
@@ -68,13 +71,13 @@ export function cardTooltipHtml(def: CardDef): string {
     ...(isTile && !def.impassable ? [stat('travelCost', def.travelCost ?? 1)] : []),
     ...(!isTile && def.travelCost ? [stat('travelCost', def.travelCost, true)] : []),
     ...(def.fortification ? [stat('fortification', def.fortification, !isTile)] : []),
-  ];
+    ...(def.regen ? [stat('regen', def.regen, !isTile)] : []),  ];
   const synergies = (def.effects ?? [])
     .map((e) => {
       const mods = Object.entries(e.add)
         .map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${MOD_LABEL[k] ?? k}`)
         .join(', ');
-      const who = e.target === 'unitsHere' ? 'units here: ' : '';
+      const who = e.target === 'unitsHere' ? (def.kind === 'unit' ? 'other units here: ' : 'units here: ') : '';
       return `<div>✦ ${escape(e.label)} → ${who}${escape(mods)}</div>`;
     })
     .join('');
@@ -83,7 +86,7 @@ export function cardTooltipHtml(def: CardDef): string {
     def.kind === 'unit'
       ? `<div class="label">Recruit in a settlement${
           def.recruitOn?.length ? ` or on ${def.recruitOn.map((id) => escape(getCard(id).name)).join(', ')}` : ''
-        }</div>`
+        }</div>${def.hitsAll ? '<div class="label">Hits every defending unit at once</div>' : ''}${def.regenerates ? '<div class="label">Fully heals at the end of every turn</div>' : ''}`
       : '';
 
   return `

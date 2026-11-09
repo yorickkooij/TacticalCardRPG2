@@ -13,7 +13,10 @@ export const combatTest2x1: Scenario = {
   height: 1,
   playerNames: ['Red', 'Blue'],
   startingResources: { food: 20, wood: 20, metal: 20, ap: 0 },
-  deck: { Knight: 4, Archer: 4, Assassin: 4, Farmer: 2, Castle: 1, Church: 1 },
+  deck: {
+    Knight: 4, Archer: 4, Assassin: 4, Farmer: 2, Castle: 1, Church: 1,
+    King: 1, Queen: 1, Jester: 1, Witch: 2, PlagueDoctor: 1, Townsfolk: 1, Werewolf: 2, Vampire: 2,
+  },
   startingHand: [],
   tiles: [
     { pos: { x: 0, y: 0 }, card: 'Village', owner: 1, contents: ['Knight', 'Archer', 'Assassin'] },

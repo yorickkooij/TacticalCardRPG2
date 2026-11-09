@@ -101,11 +101,11 @@ describe('move action', () => {
   it('unit synergies follow the units', () => {
     const s0 = twoTiles();
     const [knight, archer] = uids(s0, p(0, 0));
-    expect(unitStats(s0, p(0, 0), knight!).attack).toBe(6); // Archer ally
+    expect(unitStats(s0, p(0, 0), knight!).attack).toBe(4); // Archer ally
     let { state } = apply(s0, move(p(0, 0), p(1, 0), [knight!]));
-    expect(unitStats(state, p(1, 0), knight!).attack).toBe(5); // Archer stayed behind
+    expect(unitStats(state, p(1, 0), knight!).attack).toBe(3); // Archer stayed behind
     state = apply(state, move(p(0, 0), p(1, 0), [archer!])).state;
-    expect(unitStats(state, p(1, 0), knight!).attack).toBe(6); // reunited
+    expect(unitStats(state, p(1, 0), knight!).attack).toBe(4); // reunited
   });
 
   it('keeps damage on moved units', () => {

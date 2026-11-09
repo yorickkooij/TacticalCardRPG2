@@ -720,68 +720,7 @@ button.primary {
   margin-top: 6px;
   font-size: 13px;
 }
-.combat-dialog .fortification .field {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 12px;
-  padding: 10px;
-  background: #1e2a34;
-  overflow: hidden;
-}
-
-.field .row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  min-height: calc(64 * var(--art));
-}
-
-.field .units {
-  padding-top: 18px; /* room for the names above the cards */
-}
-
-.field .row .empty {
-  margin: 0;
-  color: var(--muted);
-}
-
-.field .midline {
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #4a5a66, transparent);
-}
-
-.tile-row {
-  --card: calc(64 * var(--art));
-  gap: 12px;
-}
-
-.tile-row .tile-info {
-  display: grid;
-  gap: 4px;
-  min-width: 140px;
-  font-size: 13px;
-}
-
-.tile-row .tile-info b {
-  color: var(--pc);
-}
-
-.tile-card {
-  position: relative;
-  padding: 0;
-  border: 2px solid transparent;
-  background: none;
-}
-
-.tile-card.hurt {
-  animation: hurt 0.35s steps(2) 2;
-}
-
-.hp {
+.combat-dialog .fortification .hp {
   display: block;
   height: 6px;
   background: rgba(0, 0, 0, 0.35);
@@ -795,10 +734,33 @@ button.primary {
   opacity: 0.5;
 }
 
-/* picking attacker and target */
+/* picking attacker and target: the cards are buttons, but keep their card frame
+   instead of the wooden button look (like hand cards) */
 .field button.fighter,
 .field button.tile-card {
   cursor: pointer;
+  border: 0;
+  border-image: none;
+  padding: 0;
+  text-shadow: none;
+}
+
+.field button.fighter,
+.field button.fighter:hover:not(:disabled),
+.field button.fighter:active:not(:disabled) {
+  background: url(/assets/cards/card_unit_attack.png) 0 0 / 100% 100%;
+}
+
+.field button.tile-card:hover:not(:disabled) {
+  background: none;
+}
+
+.field button:active:not(:disabled) > * {
+  transform: none;
+}
+
+.field button.fighter:hover:not(:disabled):not(.selected) {
+  transform: translateY(calc(-6 * var(--art)));
 }
 
 .field button.fighter:hover,
@@ -809,8 +771,10 @@ button.primary {
 }
 
 .fighter.selected {
-  outline-color: var(--accent);
-  transform: translateY(-6px);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  transform: translateY(calc(-12 * var(--art)));
+  filter: drop-shadow(0 calc(8 * var(--art)) 0 rgba(0, 0, 0, 0.5));
 }
 
 .fighter.spent {
@@ -889,13 +853,21 @@ button.primary {
 .standoff .army {
   position: absolute;
   left: 0;
-  bottom: 8%;
+  top: 0;
+  bottom: 0;
+  align-items: center;
   display: flex;
   gap: calc(8 * var(--art));
 }
 
 .standoff .army img {
-  width: calc(96 * var(--art));
-  height: calc(60 * var(--art));
+  width: calc(192 * var(--art));
+  height: calc(120 * var(--art));
   image-rendering: pixelated;
+}
+
+/* `scale`, not `transform`: the glide animation owns transform */
+.standoff .army img.mirror {
+  transform: none;
+  scale: -1 1;
 }
