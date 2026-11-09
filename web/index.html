@@ -46,8 +46,8 @@
         <header class="side-head">
           <h1>Tactical Card RPG</h1>
           <div class="actions">
-            <select id="scenario" title="Scenario for the next new game" aria-label="Scenario"></select>
-            <button id="new-game" type="button">New game</button>
+            <button id="open-scenarios" type="button">Scenarios</button>
+            <button id="new-game" type="button" title="Restart this scenario">Restart</button>
             <a class="gallery-link" href="/gallery.html" title="Card gallery">Cards</a>
           </div>
         </header>
@@ -92,9 +92,17 @@
         <p id="gameover-detail"></p>
         <ul id="gameover-losses" class="hint"></ul>
         <div class="gameover-actions">
-          <button id="gameover-new" type="button" class="primary">New game</button>
+          <button id="gameover-scenarios" type="button" class="primary">Scenarios</button>
+          <button id="gameover-new" type="button">Retry</button>
           <button id="gameover-view" type="button">View the board</button>
         </div>
+      </div>
+    </div>
+    <div id="scenarios" class="pass scenarios" hidden>
+      <div class="pass-card">
+        <h2>Scenarios</h2>
+        <ol id="scenario-list" class="scenario-list"></ol>
+        <button id="scenarios-close" type="button">Close</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

@@ -356,6 +356,12 @@ export interface Scenario {
   startingResources?: Resources;
   /** Card id → copies. Every player gets the same deck, shuffled separately. */
   deck?: Record<string, number>;
+  /**
+   * Cards drawn first, in this order, before the shuffled `deck` (and on top of it). The
+   * opening draw takes the first few. Lets a scenario introduce cards turn by turn.
+   * Shuffling the deck in play mixes these in too.
+   */
+  deckTop?: string[];
   startingHand?: string[];
   /** Tiles already on the board (neutral ones make good holdTile objectives). */
   tiles?: PresetTile[];

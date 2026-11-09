@@ -818,3 +818,55 @@ button.hand-card.dragging {
     transform: translate(-50%, 8px);
   }
 }
+
+/* ------------------------------------------------------------------ scenario selection */
+
+.scenarios {
+  z-index: 40; /* above the game-over screen it is opened from */
+}
+
+.scenarios .pass-card {
+  max-width: 520px;
+  width: 100%;
+}
+
+.scenario-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  max-height: 60vh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.scenario-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+}
+
+.scenario-list button.current {
+  outline: 2px solid rgba(255, 220, 60, 1);
+}
+
+.scenario-list button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.scenario-num {
+  font-weight: 600;
+  min-width: 1.5em;
+}
+
+.scenario-desc {
+  flex: 1;
+}
+
+.scenario-heading {
+  margin: 8px 0 4px;
+  font-weight: 600;
+}

@@ -1,6 +1,6 @@
 import { Application } from 'pixi.js';
 import { apply, attackTargets, createScenarioGame, getCard, getTile, groupAllowance, hasMovesLeft, hasPlaysLeft, movementLeft, routesFrom, validate } from './core';
-import type { Action, CardInstance, GameEvent, GameState, Player, PlayerId, Pos } from './core';
+import type { Action, CardInstance, GameEvent, GameState, Player, PlayerId, Pos, Scenario } from './core';
 import { loadTextures } from './render/assets';
 import { BoardView, moveTargets } from './render/boardView';
 import type { MovePlan } from './render/boardView';
@@ -12,7 +12,8 @@ import { playSound } from './ui/sound';
 import { REASON_TEXT, escapeHtml } from './ui/text';
 import { CombatDialog } from './ui/combatDialog';
 import { lossText, outcomeText } from './ui/goalsText';
-import { DEFAULT_SCENARIO, SCENARIOS, getScenario } from './data/scenarios';
+import { DEFAULT_SCENARIO, SANDBOX, SCENARIOS, getScenario } from './data/scenarios';
+import { isUnlocked, loadCleared, markCleared } from './data/progress';
 
 // Milestone 3: hot-seat game loop.
 // Turn = harvest (automatic) → place (draw + play cards) → move (milestone 4) → next player.
@@ -32,7 +33,11 @@ const el = {
   selectionBody: $('selection-body'),
   status: $('status'),
   newGame: $<HTMLButtonElement>('new-game'),
-  scenario: $<HTMLSelectElement>('scenario'),
+  scenarios: $('scenarios'),
+  scenarioList: $('scenario-list'),
+  openScenarios: $<HTMLButtonElement>('open-scenarios'),
+  scenariosClose: $<HTMLButtonElement>('scenarios-close'),
+  gameoverScenarios: $<HTMLButtonElement>('gameover-scenarios'),
   log: $('log'),
   pass: $('pass'),
   gameover: $('gameover'),
@@ -73,6 +78,8 @@ interface UiState {
 }
 
 let ui: UiState;
+/** Scenario that New game / Retry (re)starts. */
+let scenarioId = DEFAULT_SCENARIO.id;
 let board: BoardView;
 let app: Application;
 const combat = new CombatDialog($('combat'), {
@@ -110,7 +117,7 @@ function foundingPrompt() {
 }
 
 function newGame() {
-  const scenario = el.scenario.value ? getScenario(el.scenario.value) : DEFAULT_SCENARIO;
+  const scenario = getScenario(scenarioId);
   ui = {
     game: createScenarioGame(scenario),
     selectedIndex: null,
@@ -442,11 +449,31 @@ function movementOver(): boolean {
   return g.turn.phase === 'move' && !g.combat && !combat.open && !g.outcome && !hasMovesLeft(g, g.turn.player);
 }
 
+/** Scenario list: number, description, cleared tick; locked rows can't be picked. */
+function showScenarios() {
+  const cleared = loadCleared();
+  const ids = SCENARIOS.map((sc) => sc.id);
+  const row = (sc: Scenario, num: string, locked: boolean) =>
+    `<li><button type="button" data-id="${escapeHtml(sc.id)}"${locked ? ' disabled' : ''}${sc.id === scenarioId ? ' class="current"' : ''} title="${escapeHtml(sc.name)}">
+      <span class="scenario-num">${num}</span>
+      <span class="scenario-desc"><b>${escapeHtml(sc.name)}</b> ${escapeHtml(sc.description)}</span>
+      <input type="checkbox" disabled${cleared.has(sc.id) ? ' checked' : ''} aria-label="Cleared" />
+    </button></li>`;
+  el.scenarioList.innerHTML =
+    SCENARIOS.map((sc, i) => row(sc, String(i + 1), !isUnlocked(ids, cleared, i))).join('') +
+    '<li class="scenario-heading">Sandbox</li>' +
+    SANDBOX.map((sc) => row(sc, '–', false)).join('');
+  el.scenarios.hidden = false;
+  el.scenarioList.querySelector<HTMLButtonElement>('button.current:not(:disabled)')?.focus();
+}
+
 /** Victory/defeat screen; the board stays visible behind it ("View the board" closes it). */
 function showGameOver(events: GameEvent[]) {
   const outcome = ui.game.outcome!;
   const { title, detail } = outcomeText(ui.game, outcome);
   const winner = ui.game.players.find((p) => p.id === outcome.winner);
+  // shortcut: player 1 counts as "you" in hot-seat; revisit once there is an AI opponent
+  if (outcome.winner === ui.game.players[0]?.id) markCleared(scenarioId);
   el.gameoverTitle.textContent = title;
   el.gameoverTitle.style.setProperty('--pc', winner?.color ?? '#5b4a36');
   el.gameoverDetail.textContent = detail;
@@ -454,7 +481,7 @@ function showGameOver(events: GameEvent[]) {
     .flatMap((e) => (e.type === 'playerLost' ? [`<li>${escapeHtml(lossText(ui.game, e.player, e.reason))}</li>`] : []))
     .join('');
   el.gameover.hidden = false;
-  el.gameoverNew.focus();
+  el.gameoverScenarios.focus();
   setStatus(`<b>${escapeHtml(title)}</b> ${escapeHtml(detail)}`);
 }
 
@@ -691,10 +718,6 @@ async function main() {
     onRightClick: cancelSelection,
   });
 
-  el.scenario.innerHTML = SCENARIOS.map(
-    (sc) => `<option value="${escapeHtml(sc.id)}" title="${escapeHtml(sc.description)}">${escapeHtml(sc.name)}</option>`,
-  ).join('');
-  el.scenario.value = DEFAULT_SCENARIO.id;
 
   newGame();
   renderAll();
@@ -727,6 +750,17 @@ async function main() {
   el.turn.shuffle.addEventListener('click', () => void dispatch({ type: 'shuffle', player: active().id }));
   el.turn.endPhase.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
   el.toastAction.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
+  el.openScenarios.addEventListener('click', showScenarios);
+  el.gameoverScenarios.addEventListener('click', showScenarios);
+  el.scenariosClose.addEventListener('click', () => (el.scenarios.hidden = true));
+  el.scenarioList.addEventListener('click', (e) => {
+    const id = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]')?.dataset.id;
+    if (!id) return;
+    scenarioId = id;
+    el.scenarios.hidden = true;
+    el.newGame.click();
+  });
+  showScenarios();
   el.gameoverView.addEventListener('click', () => (el.gameover.hidden = true));
   el.gameoverNew.addEventListener('click', () => {
     el.gameover.hidden = true;

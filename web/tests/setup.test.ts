@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_AP, apply, createGame, createScenarioGame, getTile, quadrantOf, validate } from '../src/core';
 import type { Scenario } from '../src/core';
-import { SCENARIOS } from '../src/data/scenarios';
+import { SANDBOX, SCENARIOS } from '../src/data/scenarios';
 import { emptyBoard4x4 } from '../src/data/scenarios/emptyBoard4x4';
 
 import { P1, P2, handUid, names } from './helpers';
@@ -11,7 +11,7 @@ const found = (s: ReturnType<typeof createScenarioGame>, player: number, x: numb
 
 describe('scenarios', () => {
   it('every registered scenario creates a valid game', () => {
-    for (const sc of SCENARIOS) {
+    for (const sc of [...SCENARIOS, ...SANDBOX]) {
       const s = createScenarioGame(sc, { seed: 1 });
       expect(s.width).toBe(sc.width);
       expect(s.players).toHaveLength(sc.playerNames.length);
@@ -26,6 +26,14 @@ describe('scenarios', () => {
     expect(s.setup).toEqual({ card: 'Village', exclusiveQuadrants: true });
     expect(s.board.flat().every((t) => t === null)).toBe(true);
     expect(s.players.every((p) => p.hand.length === 1 && p.hand[0]!.card === 'Village')).toBe(true);
+  });
+
+  it('deckTop cards are drawn first, in order, above the shuffled deck', () => {
+    const sc: Scenario = { ...emptyBoard4x4, id: 'top', deck: { Fields: 5 }, deckTop: ['Farmer', 'Forest', 'Lake', 'Miner'] };
+    const s = createScenarioGame(sc, { seed: 1 });
+    const p = s.players[0]!;
+    expect(p.deck).toHaveLength(9);
+    expect(p.deck.slice(-4).map((c) => c.card).reverse()).toEqual(['Farmer', 'Forest', 'Lake', 'Miner']);
   });
 
   it('preset tiles and an immediate start', () => {

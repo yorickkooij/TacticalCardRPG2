@@ -25,6 +25,8 @@ export interface NewGameOptions {
   startingResources?: Resources;
   /** Card ids for each player's deck (shuffled per player). Defaults to the starter deck. */
   deck?: string[];
+  /** Drawn first, in this order, before the shuffled `deck`. */
+  deckTop?: string[];
   startingHand?: string[];
   /** Tiles already on the board. */
   tiles?: PresetTile[];
@@ -47,7 +49,8 @@ export function createGame(options: NewGameOptions = {}): GameState {
     throw new Error(`Supports 1-${PLAYER_COLORS.length} players`);
 
   const deckList = options.deck ?? expandDeck(STARTER_DECK);
-  for (const id of [...deckList, ...(options.startingHand ?? [])]) getCard(id); // validate ids
+  const deckTop = options.deckTop ?? [];
+  for (const id of [...deckList, ...deckTop, ...(options.startingHand ?? [])]) getCard(id); // validate ids
 
   let rng = createRng(options.seed ?? Date.now());
   let nextUid = 1;
@@ -63,7 +66,8 @@ export function createGame(options: NewGameOptions = {}): GameState {
       name,
       color: PLAYER_COLORS[i] ?? '#888888',
       resources: { ...(options.startingResources ?? STARTING_RESOURCES) },
-      deck: instances(deck),
+      // drawing pops from the end, so the fixed top goes last, reversed
+      deck: instances([...deck, ...[...deckTop].reverse()]),
       // The founding card is dealt into every hand and played from there like any other card.
       hand: instances([...(options.startingHand ?? STARTING_HAND), ...(setup ? [setup.card] : [])]),
     };
@@ -117,6 +121,7 @@ export function createScenarioGame(scenario: Scenario, options: { seed?: number 
     ...(options.seed !== undefined ? { seed: options.seed } : {}),
     ...(scenario.startingResources ? { startingResources: scenario.startingResources } : {}),
     ...(scenario.deck ? { deck: expandDeck(scenario.deck) } : {}),
+    ...(scenario.deckTop ? { deckTop: scenario.deckTop } : {}),
     ...(scenario.startingHand ? { startingHand: scenario.startingHand } : {}),
     ...(scenario.tiles ? { tiles: scenario.tiles } : {}),
     goals: scenario.goals ?? DEFAULT_GOALS,

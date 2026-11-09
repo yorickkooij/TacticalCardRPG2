@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GOALS, apply, checkAfterAction, createGame, createScenarioGame, getTile, validate } from '../src/core';
 import type { Action, GameEvent, GameState, Goals } from '../src/core';
-import { SCENARIOS } from '../src/data/scenarios';
+import { SANDBOX, SCENARIOS } from '../src/data/scenarios';
 import { emptyBoard4x4 } from '../src/data/scenarios/emptyBoard4x4';
 import { P1, P2, game, put, withHand, handUid, names } from './helpers';
 
@@ -192,7 +192,7 @@ describe('scenario goals', () => {
   });
 
   it('every scenario has goals that refer to real tiles', () => {
-    for (const sc of SCENARIOS) {
+    for (const sc of [...SCENARIOS, ...SANDBOX]) {
       const s = createScenarioGame(sc, { seed: 1 });
       for (const c of s.goals.win) if (c.type === 'holdTile') expect(getTile(s, c.pos), sc.id).not.toBeNull();
     }
