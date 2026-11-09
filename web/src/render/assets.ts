@@ -21,7 +21,7 @@ export const RESOURCE_ICON: Record<Resource, string> = {
 };
 
 const BOARD = ['tile_blue', 'tile_white', 'emptyspot', 'hover', 'hover_move', 'hover_attack', 'selected', 'selection_trail'];
-const ICONS = [...Object.values(RESOURCE_ICON), 'icon_units', 'icon_buildings'];
+const ICONS = [...Object.values(RESOURCE_ICON), 'icon_units', 'icon_buildings', 'icon_health', 'icon_fort', 'icon_fort_small', 'icon_move_small'];
 
 export async function loadTextures(): Promise<void> {
   const names = new Set<string>(Object.values(FRAMES));

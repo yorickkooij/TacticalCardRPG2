@@ -15,14 +15,14 @@ const uids = (s: GameState, pos: Pos) => getTile(s, pos)!.units.map((u) => u.uid
 const move = (from: Pos, to: Pos, units: number[]): Action => ({ type: 'move', player: P1, from, to, units });
 
 describe('step costs', () => {
-  it('uses the tile travel cost, with a minimum of 1', () => {
+  it('uses the tile travel cost; a Road can make a step free', () => {
     const s = moveGame();
     put(s, P1, p(0, 0), 'Fields');
     put(s, P1, p(1, 0), 'Forest');
     put(s, P1, p(2, 0), 'Mountains');
     put(s, P1, p(3, 0), 'Mountains', 'Road');
-    put(s, P1, p(4, 0), 'Fields', 'Road'); // travel cost 0 → 1
-    expect([0, 1, 2, 3, 4].map((x) => stepCost(s, p(x, 0), P1))).toEqual([1, 2, 5, 2, 1]);
+    put(s, P1, p(4, 0), 'Fields', 'Road');
+    expect([0, 1, 2, 3, 4].map((x) => stepCost(s, p(x, 0), P1))).toEqual([1, 2, 3, 2, 0]);
   });
 
   it('enemy, neutral, empty and impassable tiles block', () => {
@@ -36,15 +36,15 @@ describe('step costs', () => {
 
 describe('routes', () => {
   it('finds the cheapest route, not the shortest', () => {
-    // Row 0: Village – Mountains – Fields   (direct: 5 + 1 = 6)
-    // Row 1: Fields  – Fields    – Fields   (around: 1 + 1 + 1 + 1 = 4)
+    // Row 0: Village – Mountains – Fields   (direct: 3 + 1 = 4)
+    // Row 1: Fields+Road ×3                 (around: 0 + 0 + 0 + 1 = 1)
     const s = moveGame();
     put(s, P1, p(0, 0), 'Village');
     put(s, P1, p(1, 0), 'Mountains');
     put(s, P1, p(2, 0), 'Fields');
-    for (const x of [0, 1, 2]) put(s, P1, p(x, 1), 'Fields');
+    for (const x of [0, 1, 2]) put(s, P1, p(x, 1), 'Fields', 'Road');
     const r = findRoute(s, p(0, 0), p(2, 0), P1)!;
-    expect(r.cost).toBe(4);
+    expect(r.cost).toBe(1);
     expect(r.path).toEqual([p(0, 0), p(0, 1), p(1, 1), p(2, 1), p(2, 0)]);
   });
 
@@ -53,7 +53,7 @@ describe('routes', () => {
     put(s, P1, p(0, 0), 'Mountains');
     put(s, P1, p(1, 0), 'Forest');
     expect(findRoute(s, p(0, 0), p(1, 0), P1)!.cost).toBe(2);
-    expect(findRoute(s, p(1, 0), p(0, 0), P1)!.cost).toBe(5);
+    expect(findRoute(s, p(1, 0), p(0, 0), P1)!.cost).toBe(3);
   });
 
   it('no route across enemy territory', () => {
@@ -123,7 +123,7 @@ describe('move action', () => {
   it('a group moves as far as its slowest unit can', () => {
     const s = moveGame();
     put(s, P1, p(0, 0), 'Village', 'Assassin', 'Farmer'); // 3 and 2 movement
-    for (const x of [1, 2, 3]) put(s, P1, p(x, 0), 'Volcano'); // cost 1, room for 2
+    for (const x of [1, 2, 3]) put(s, P1, p(x, 0), 'Village'); // cost 1, room for 2
     const [assassin, farmer] = uids(s, p(0, 0));
     expect(groupAllowance(s, p(0, 0), [assassin!, farmer!])).toEqual({ points: 2, fresh: true });
     expect(validate(s, move(p(0, 0), p(3, 0), [assassin!, farmer!]))).toEqual({ ok: false, reason: 'noMovementLeft' });

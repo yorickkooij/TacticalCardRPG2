@@ -116,6 +116,32 @@ export function tileStats(state: GameState, pos: Pos): TileStats {
   };
 }
 
+/** One contribution to a tile stat, for showing where the number comes from. */
+export interface StatSource {
+  label: string;
+  amount: number;
+}
+
+/**
+ * Where a tile's travel cost or fortification comes from: the tile itself, then everything
+ * on it, then active effects. Sums to the tileStats value before the floor at 0.
+ */
+export function statSources(state: GameState, pos: Pos, stat: 'travelCost' | 'fortification'): StatSource[] {
+  const tile = requireTile(state, pos);
+  const def = getCard(tile.card);
+  const sources: StatSource[] = [{ label: def.name, amount: def[stat] ?? (stat === 'travelCost' ? 1 : 0) }];
+  for (const c of [...tile.buildings, ...tile.units]) {
+    const d = getCard(c.card);
+    if (d[stat]) sources.push({ label: d.name, amount: d[stat] });
+  }
+  if (stat === 'travelCost')
+    for (const a of activeEffectsOnTile(state, pos)) {
+      const times = a.effect.target === 'unitsHere' ? tile.units.length : 1;
+      if (a.effect.add.travelCost && times) sources.push({ label: a.effect.label, amount: a.effect.add.travelCost * times });
+    }
+  return sources;
+}
+
 export function unitStats(state: GameState, pos: Pos, unitUid: number): UnitStats {
   const tile = requireTile(state, pos);
   const unit = tile.units.find((u) => u.uid === unitUid);

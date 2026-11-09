@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Rectangle, Sprite, Text, TilingSprite } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
-import { attackTargets, canActFrom, canPlace, getCard, getTile, isTileKind, quadrantBounds, quadrantOf, tileStats, tiles, validate, withinReach } from '../core';
+import { attackTargets, canActFrom, canPlace, fortificationLeft, getCard, getTile, isTileKind, movementLeft, quadrantBounds, quadrantOf, siegeDamage, stepCost, tileStats, tiles, validate, withinReach } from '../core';
 import type { Allowance, GameEvent, GameState, Phase, PlayerId, Pos, Route } from '../core';
 import { RESOURCE_ICON, boardAsset, cardAsset, iconAsset, tex } from './assets';
 import { CARD_SIZE, createCardView } from './cardView';
@@ -51,6 +51,10 @@ export interface BoardCallbacks {
 }
 
 const key = (p: Pos) => `${p.x},${p.y}`;
+/** Badge text colours: normal, improved (a Road lowers travel cost), weakened (a damaged fortification). */
+const PLAIN = 0xffffff;
+const GOOD = 0x9cf09c;
+const BAD = 0xff9a8a;
 const hexToNum = (hex: string) => parseInt(hex.slice(1), 16);
 
 export class BoardView {
@@ -196,7 +200,7 @@ export class BoardView {
         const view = createCardView(getCard(tile.card), tile.sprite, textRes);
         view.pivot.set(CARD_SIZE / 2, CARD_SIZE / 2);
         view.position.set(x * CELL + INSET + CARD_SIZE / 2, y * CELL + INSET + CARD_SIZE / 2);
-        view.addChild(this.slotBadges(s, pos));
+        view.addChild(this.slotBadges(s, pos), this.statBadges(s, pos));
         this.cells.addChild(view);
         this.tileViews.set(key(pos), view);
       }
@@ -230,14 +234,55 @@ export class BoardView {
     tray(CARD_SIZE - 5 - buildings * step, buildings, BUILDING_TRAY);
 
     // Filled = occupied (unit: owner colour, building: light oak); hollow = free slot.
-    const pip = (x: number, filled: boolean, color: number, free: number) => {
-      if (filled) g.rect(x, y, size, size).fill({ color });
+    const pip = (x: number, filled: boolean, color: number, free: number, alpha = 1) => {
+      if (filled) g.rect(x, y, size, size).fill({ color, alpha });
       else g.rect(x, y, size, size).stroke({ color: free, alpha: 0.8, width: 1, alignment: 1 });
     };
-    for (let i = 0; i < units; i++) pip(5 + i * step, i < tile.units.length, UNIT_TRAY.pip, UNIT_TRAY.free);
+    // Move phase: your units that have no movement left this turn are dimmed.
+    const tired = (i: number) =>
+      this.options.phase === 'move' && tile.owner === this.options.activePlayer && movementLeft(tile.units[i]!) <= 0;
+    for (let i = 0; i < units; i++)
+      pip(5 + i * step, i < tile.units.length, UNIT_TRAY.pip, UNIT_TRAY.free, i < tile.units.length && tired(i) ? 0.35 : 1);
     for (let i = 0; i < buildings; i++)
       pip(CARD_SIZE - 5 - size - i * step, i < tile.buildings.length, BUILDING_TRAY.pip, BUILDING_TRAY.free);
     return g;
+  }
+
+  /** Top corners: travel cost (your tiles, in the move phase) and fortification (whenever the tile has any). */
+  private statBadges(s: GameState, pos: Pos): Container {
+    const c = new Container();
+    const tile = getTile(s, pos)!;
+    const stats = tileStats(s, pos);
+    const { phase, activePlayer } = this.options;
+    if (phase === 'move' && tile.owner === activePlayer && stats.travelCost !== null) {
+      const cheaper = stats.travelCost < (getCard(tile.card).travelCost ?? 1); // a Road helps
+      const b = this.badge('icon_move_small', `${stats.travelCost}`, cheaper ? GOOD : PLAIN);
+      b.position.set(-3, -5);
+      c.addChild(b);
+    }
+    if (stats.fortification > 0) {
+      const left = fortificationLeft(s, pos);
+      const hurt = left < stats.fortification;
+      const b = this.badge('icon_fort_small', hurt ? `${left}/${stats.fortification}` : `${left}`, hurt ? BAD : PLAIN, 9, true);
+      b.position.set(CARD_SIZE - 9, -5);
+      c.addChild(b);
+    }
+    return c;
+  }
+
+  /** A 12px icon with text beside it: to the right, or (`textLeft`) to the left of the icon. */
+  private badge(icon: string, text: string, fill: number, fontSize = 9, textLeft = false): Container {
+    const c = new Container();
+    const sprite = new Sprite(tex(iconAsset(icon)));
+    const label = new Text({
+      text,
+      resolution: this.scale * 2,
+      style: { fontFamily: 'Pixelify Sans', fontSize, fontWeight: '600', fill, stroke: { color: 0x1e1610, width: fontSize / 4 + 1 } },
+    });
+    label.anchor.set(textLeft ? 1 : 0, 0.5);
+    label.position.set(textLeft ? -1 : 14, 6);
+    c.addChild(sprite, label);
+    return c;
   }
 
   /** Where the active player can play: empty spots for tiles, green wash for units/buildings. */
@@ -295,7 +340,7 @@ export class BoardView {
         if (selectedCard) {
           const ok = validate(s, { type: 'place', player: activePlayer, card: selectedCard, pos }).ok;
           if (!ok) continue;
-          if (isTileKind(getCard(selectedCard).kind)) {
+          if (isTileKind(getCard(selectedCard).kind) && !getCard(selectedCard).upgrades) {
             const spot = new Sprite(tex(boardAsset('emptyspot')));
             spot.position.set(px, py);
             this.overlay.addChild(spot);
@@ -361,12 +406,13 @@ export class BoardView {
       const route = moveTargets(this.state, move).get(key(p));
       if (route) {
         this.drawTrail(route.path);
-        this.costLabel(p, route.cost);
+        this.costLabel(route, move.allowance);
         this.hoverAt(p, 'hover_move');
         return;
       }
       if (attackTargets(this.state, activePlayer, move.from).some((n) => n.x === p.x && n.y === p.y)) {
         this.hoverAt(p, 'hover_attack');
+        this.attackLabel(move.from, p);
         return;
       }
     }
@@ -411,16 +457,47 @@ export class BoardView {
     });
   }
 
-  /** Movement points the hovered route costs each unit (no icon: movement has no art yet). */
-  private costLabel(p: Pos, cost: number) {
-    const label = new Text({
-      text: `${cost} move`,
-      resolution: this.scale * 2,
-      style: { fontFamily: 'Pixelify Sans', fontSize: 14, fontWeight: '600', fill: 0xffffff, stroke: { color: 0x1e1610, width: 3 } },
-    });
-    label.anchor.set(0.5, 0);
-    label.position.set(p.x * CELL + CELL / 2, p.y * CELL + INSET + 26);
-    this.hoverLayer.addChild(label);
+  /** The hovered route: what each step costs, and the total against the group's movement left. */
+  private costLabel(route: Route, allowance: Allowance) {
+    const s = this.state!;
+    for (const step of route.path.slice(1, -1)) {
+      const t = new Text({
+        text: `+${stepCost(s, step, this.options.activePlayer) ?? 0}`,
+        resolution: this.scale * 2,
+        style: { fontFamily: 'Pixelify Sans', fontSize: 11, fontWeight: '600', fill: PLAIN, stroke: { color: 0x1e1610, width: 3 } },
+      });
+      t.anchor.set(0.5, 1);
+      t.position.set(step.x * CELL + CELL / 2, step.y * CELL + CELL / 2 - 4);
+      this.hoverLayer.addChild(t);
+    }
+    // Over budget = reachable only through the free first step of an unmoved group.
+    const rough = route.cost > allowance.points;
+    this.centredLabel(route.path.at(-1)!, 'icon_move_small', rough ? '1 step (rough)' : `${route.cost} of ${allowance.points}`, PLAIN);
+  }
+
+  /** Attacking `to`: its defenders and fortification, and whether your strikes break it. */
+  private attackLabel(from: Pos, to: Pos) {
+    const s = this.state!;
+    const defenders = getTile(s, to)!.units.length;
+    const max = tileStats(s, to).fortification;
+    const left = fortificationLeft(s, to);
+    const strike = getTile(s, from)!.units.reduce((sum, u) => sum + siegeDamage(s, from, u.uid), 0);
+    const fight = defenders ? `${defenders} defender${defenders > 1 ? 's' : ''}` : '';
+    const text =
+      max <= 0
+        ? fight || 'undefended'
+        : defenders
+          ? `${fight}, then ${left}`
+          : left - strike <= 0
+            ? `${left} − ${strike}: falls`
+            : `${left} − ${strike}: holds`;
+    this.centredLabel(to, 'icon_fort_small', text, !defenders && max > 0 && left - strike > 0 ? BAD : PLAIN);
+  }
+
+  private centredLabel(p: Pos, icon: string, text: string, fill: number) {
+    const b = this.badge(icon, text, fill, 13);
+    b.position.set(p.x * CELL + CELL / 2 - b.width / 2, p.y * CELL + INSET + 26);
+    this.hoverLayer.addChild(b);
   }
 
   // ------------------------------------------------------------------ input
@@ -456,6 +533,11 @@ export class BoardView {
       if (e.type === 'moved') pending.push(this.walkUnits(e.to, e.units, e.path));
       if (e.type === 'occupied') pending.push(this.walkUnits(e.to, e.units, [e.from, e.to]));
       if (e.type === 'captured') pending.push(this.popTile(e.pos));
+      if (e.type === 'healed') {
+        if (e.units) pending.push(this.floatIcon(e.pos, 'icon_health', e.units));
+        if (e.fortification)
+          pending.push(wait(this.app.ticker, e.units ? 0.3 : 0).then(() => this.floatIcon(e.pos, 'icon_fort', e.fortification)));
+      }
       if (e.type === 'harvested') {
         // stagger like the XNA HarvestingPhase (0.15s between tiles)
         const delay = harvestIndex++ * 0.15;

@@ -38,7 +38,7 @@ describe('win conditions', () => {
 
   it('buildings: own N (of a type)', () => {
     const s = withGoals({ win: [{ type: 'buildings', count: 2, card: 'Inn' }] });
-    put(s, P1, { x: 0, y: 0 }, 'Village', 'Inn', 'Road');
+    put(s, P1, { x: 0, y: 0 }, 'City', 'Inn', 'Road');
     withHand(s, P1, ['Inn']);
     const { state } = apply(s, { type: 'place', player: P1, card: 'Inn', pos: { x: 0, y: 0 } });
     expect(state.outcome).toEqual({
@@ -133,7 +133,7 @@ describe('lose conditions', () => {
 
   it('unitDefeated: losing that unit knocks you out, even mid-fight', () => {
     const s = withGoals({ lose: [{ type: 'unitDefeated', card: 'Knight' }] });
-    s.combat = { attacker: P1, defender: P2, from: { x: 0, y: 0 }, to: { x: 1, y: 0 }, stage: 'pickUnits', exchanges: 1, attackerUnit: null, defenderUnit: null };
+    s.combat = { attacker: P1, defender: P2, from: { x: 0, y: 0 }, to: { x: 1, y: 0 }, stage: 'attack', spent: [] };
     const events: GameEvent[] = [{ type: 'unitDied', uid: 9, card: 'Knight', owner: P2, pos: { x: 1, y: 0 } }];
     checkAfterAction(s, events);
     expect(s.outcome?.winner).toBe(P1);
@@ -156,7 +156,9 @@ describe('lose conditions', () => {
     put(s, 1, { x: 0, y: 0 }, 'Village', 'Farmer');
     put(s, 2, { x: 1, y: 0 }, 'Village', 'Knight');
     put(s, 3, { x: 5, y: 5 }, 'Village');
-    const { state, events } = apply(s, { type: 'attack', player: 1, from: { x: 0, y: 0 }, to: { x: 1, y: 0 } });
+    const fight = apply(s, { type: 'attack', player: 1, from: { x: 0, y: 0 }, to: { x: 1, y: 0 } }).state;
+    const [farmer, knight] = [{ x: 0, y: 0 }, { x: 1, y: 0 }].map((p) => getTile(fight, p)!.units[0]!.uid);
+    const { state, events } = apply(fight, { type: 'strike', player: 1, unit: farmer!, target: knight! });
     expect(state.players[0]!.lost).toBe(true);
     expect(state.outcome).toBeNull();
     expect(state.combat).toBeNull();

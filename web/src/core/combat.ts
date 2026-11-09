@@ -3,27 +3,23 @@ import { tileStats, unitStats, fortificationLeft } from './stats';
 import type { AttackType, CombatState, CombatStats, GameState, PlayerId, Pos } from './types';
 import type { GameEvent, Validation } from './actions';
 
-// Combat:
-// 1. The attacker picks a fighter, in the open.
-// 2. The defender sees it and answers with one of their units (so they can counter it).
-// 3. The two duel: both hit at once, every exchange, until one (or both) is dead.
-//    Damage = attack, +ADVANTAGE_BONUS when your type beats theirs:
+// Combat is one round, laid out like a card-game field (enemy tile, enemy units, your
+// units, your tile). Only the attacker makes choices:
+// 1. Each attacking unit may attack once, in any order, at a defending unit of its choice.
+//    Both hit at once (strike + counter): damage = attack, +ADVANTAGE_BONUS when your type
+//    beats theirs:
 //      ranged  beats melee    (keep your distance)
 //      melee   beats stealth  (caught in close quarters)
 //      stealth beats ranged   (can't shoot what you can't see)
-// 4. A death: pick new fighters (attacker first again).
-// 5. Ends when one tile has no units. If the defender's tile is empty and the attacker
-//    still has units, the fortification is struck (see below), else the tile is captured
-//    and the attacker may move units in.
-// Damage persists after the fight (there is no healing yet).
-//
-// Fortification: settlements (and a Castle or Church) have fortification points. Once the
-// defending units are gone, every attacking unit strikes the fortification once for its
-// attack (no picks, no return fire). At 0 the fortification has fallen and the tile is
-// captured; otherwise it held and the attack ends. Damage stays and is repaired
-// FORTIFICATION_REPAIR per turn at the start of the owner's turn.
+// 2. Once no defending units are left, the remaining attacks may go at the tile itself:
+//    each strikes its fortification for its attack (no return fire). With no fortification
+//    left (or none to begin with) the tile is captured and the attacker may move units in.
+// 3. The battle ends when the tile is captured, every attacker has attacked or died, or
+//    the attacker ends it early.
+// Damage lasts until the end of the turn: then every unit and fortification is healed. A
+// fortified tile therefore has to fall within one turn, e.g. by attacks from several tiles.
+// Idea (not implemented): conditions that let a unit attack the tile directly.
 
-export const FORTIFICATION_REPAIR = 1;
 export const ADVANTAGE_BONUS = 2;
 
 /** The type each type beats. */
@@ -58,8 +54,8 @@ export type CombatError =
   | 'ownTile'
   | 'noUnits'
   | 'alreadyAttacked'
-  | 'alreadyChosen'
-  | 'waitForAttacker'
+  | 'unitSpent'
+  | 'defendersRemain'
   | 'invalidChoice'
   | 'tooManyUnits';
 
@@ -93,23 +89,28 @@ export function validateAttack(state: GameState, player: PlayerId, from: Pos, to
   return { ok: true };
 }
 
-function side(c: CombatState, player: PlayerId): 'attacker' | 'defender' | null {
-  if (player === c.attacker) return 'attacker';
-  if (player === c.defender) return 'defender';
-  return null;
-}
-
-export function validatePickUnit(state: GameState, player: PlayerId, uid: number): Validation {
+function attackerTurn(state: GameState, player: PlayerId): Validation {
   const c = state.combat;
   if (!c) return fail('noCombat');
-  const s = side(c, player);
-  if (!s) return fail('notInCombat');
-  if (c.stage !== 'pickUnits') return { ok: false, reason: 'wrongPhase' };
-  if ((s === 'attacker' ? c.attackerUnit : c.defenderUnit) !== null) return fail('alreadyChosen');
-  if (s === 'defender' && c.attackerUnit === null) return fail('waitForAttacker');
-  const tile = getTile(state, s === 'attacker' ? c.from : c.to)!;
-  if (!tile.units.some((u) => u.uid === uid)) return fail('invalidChoice');
+  if (player !== c.attacker) return fail('notInCombat');
+  if (c.stage !== 'attack') return { ok: false, reason: 'wrongPhase' };
   return { ok: true };
+}
+
+/** `target`: a defending unit's uid, or null for the tile (once its units are gone). */
+export function validateStrike(state: GameState, player: PlayerId, unit: number, target: number | null): Validation {
+  const v = attackerTurn(state, player);
+  if (!v.ok) return v;
+  const c = state.combat!;
+  if (!getTile(state, c.from)!.units.some((u) => u.uid === unit)) return fail('invalidChoice');
+  if (c.spent.includes(unit)) return fail('unitSpent');
+  const defenders = getTile(state, c.to)!.units;
+  if (target === null) return defenders.length ? fail('defendersRemain') : { ok: true };
+  return defenders.some((u) => u.uid === target) ? { ok: true } : fail('invalidChoice');
+}
+
+export function validateEndBattle(state: GameState, player: PlayerId): Validation {
+  return attackerTurn(state, player);
 }
 
 export function validateOccupy(state: GameState, player: PlayerId, units: number[]): Validation {
@@ -134,20 +135,22 @@ export function startCombat(state: GameState, player: PlayerId, from: Pos, to: P
     defender: target.owner,
     from,
     to,
-    stage: 'pickUnits',
-    exchanges: 0,
-    attackerUnit: null,
-    defenderUnit: null,
+    stage: 'attack',
+    spent: [],
   };
   events.push({ type: 'combatStarted', attacker: player, defender: target.owner, from, to });
   advance(state, events);
 }
 
-export function pickUnit(state: GameState, player: PlayerId, uid: number, events: GameEvent[]): void {
-  const c = state.combat!;
-  if (side(c, player) === 'attacker') c.attackerUnit = uid;
-  else c.defenderUnit = uid;
+export function strike(state: GameState, unit: number, target: number | null, events: GameEvent[]): void {
+  state.combat!.spent.push(unit);
+  if (target === null) siege(state, unit, events);
+  else resolveExchange(state, unit, target, events);
   advance(state, events);
+}
+
+export function endBattle(state: GameState, events: GameEvent[]): void {
+  end(state, events, 'held');
 }
 
 export function occupy(state: GameState, player: PlayerId, units: number[], events: GameEvent[]): void {
@@ -162,60 +165,30 @@ export function occupy(state: GameState, player: PlayerId, units: number[], even
   state.combat = null;
 }
 
-/** Make forced choices, resolve duels and transitions until a real decision is needed. */
+/** Capture or end the battle once nothing is left to decide. */
 function advance(state: GameState, events: GameEvent[]): void {
-  for (;;) {
-    const c = state.combat;
-    if (!c || c.stage === 'occupy') return;
-    const from = getTile(state, c.from)!;
-    const to = getTile(state, c.to)!;
-
-    if (to.units.length === 0) {
-      // the defenders are gone: what's left is the fortification
-      if (fortificationLeft(state, c.to) > 0 && from.units.length > 0) siege(state, events);
-      if (fortificationLeft(state, c.to) > 0) return end(state, events, from.units.length ? 'held' : 'repelled');
-      return capture(state, events);
-    }
-    if (from.units.length === 0) return end(state, events, 'repelled');
-    // the attacker picks first (in the open), then the defender answers
-    if (c.attackerUnit === null && from.units.length === 1) c.attackerUnit = from.units[0]!.uid;
-    if (c.attackerUnit === null) return;
-    if (c.defenderUnit === null && to.units.length === 1) c.defenderUnit = to.units[0]!.uid;
-    if (c.defenderUnit === null) return;
-    events.push({ type: 'fightersChosen', attackerUnit: c.attackerUnit, defenderUnit: c.defenderUnit });
-    if (!duel(state, events)) return end(state, events, 'stalemate');
-    c.attackerUnit = c.defenderUnit = null;
-  }
-}
-
-/** Exchange blows until one of the two fighters dies; false if neither can hurt the other. */
-function duel(state: GameState, events: GameEvent[]): boolean {
   const c = state.combat!;
   const from = getTile(state, c.from)!;
   const to = getTile(state, c.to)!;
-  for (;;) {
-    const aUnit = from.units.find((u) => u.uid === c.attackerUnit);
-    const dUnit = to.units.find((u) => u.uid === c.defenderUnit);
-    if (!aUnit || !dUnit) return true;
-    if (resolveExchange(state, events) === 0) return false;
-  }
+  if (to.units.length === 0 && fortificationLeft(state, c.to) <= 0) return capture(state, events);
+  if (from.units.length === 0) return end(state, events, 'repelled');
+  if (from.units.every((u) => c.spent.includes(u.uid))) return end(state, events, 'held');
 }
 
-/** Resolve one simultaneous exchange; returns total damage dealt. */
-function resolveExchange(state: GameState, events: GameEvent[]): number {
+/** Resolve one strike + counter between attacking unit `a` and defending unit `d`. */
+function resolveExchange(state: GameState, a: number, d: number, events: GameEvent[]): void {
   const c = state.combat!;
-  const aStats = unitStats(state, c.from, c.attackerUnit!);
-  const dStats = unitStats(state, c.to, c.defenderUnit!);
+  const aStats = unitStats(state, c.from, a);
+  const dStats = unitStats(state, c.to, d);
   const toDefender = exchangeDamage(aStats, dStats.type);
   const toAttacker = exchangeDamage(dStats, aStats.type);
 
   const from = getTile(state, c.from)!;
   const to = getTile(state, c.to)!;
-  const aUnit = from.units.find((u) => u.uid === c.attackerUnit)!;
-  const dUnit = to.units.find((u) => u.uid === c.defenderUnit)!;
+  const aUnit = from.units.find((u) => u.uid === a)!;
+  const dUnit = to.units.find((u) => u.uid === d)!;
   aUnit.damage += toAttacker;
   dUnit.damage += toDefender;
-  c.exchanges++;
 
   const aLeft = Math.max(0, aStats.maxDefense - aUnit.damage);
   const dLeft = Math.max(0, dStats.maxDefense - dUnit.damage);
@@ -241,16 +214,15 @@ function resolveExchange(state: GameState, events: GameEvent[]): number {
     tile.units = tile.units.filter((u) => u.uid !== unit.uid);
     events.push({ type: 'unitDied', uid: unit.uid, card: unit.card, owner: unit.owner, pos });
   }
-  return toAttacker + toDefender;
 }
 
-/** Every attacking unit strikes the fortification once (mutates `state`). */
-function siege(state: GameState, events: GameEvent[]): void {
+/** Attacking unit `uid` strikes the fortification (mutates `state`). */
+function siege(state: GameState, uid: number, events: GameEvent[]): void {
   const c = state.combat!;
   const to = getTile(state, c.to)!;
   const max = tileStats(state, c.to).fortification;
-  const strikes = getTile(state, c.from)!.units.map((u) => ({ uid: u.uid, damage: siegeDamage(state, c.from, u.uid) }));
-  const damage = strikes.reduce((sum, s) => sum + s.damage, 0);
+  const damage = siegeDamage(state, c.from, uid);
+  const strikes = [{ uid, damage }];
   to.fortificationDamage = Math.min(max, (to.fortificationDamage ?? 0) + damage);
   const left = fortificationLeft(state, c.to);
   events.push({ type: 'siege', pos: c.to, strikes, damage, left, max });
@@ -267,14 +239,13 @@ function capture(state: GameState, events: GameEvent[]): void {
   const room = tileStats(state, c.to).unitSlots;
   if (room > 0 && getTile(state, c.from)!.units.length > 0) {
     c.stage = 'occupy';
-    c.attackerUnit = c.defenderUnit = null;
   } else {
     events.push({ type: 'combatEnded', result: 'captured', attacker: c.attacker, defender: c.defender, from: c.from, to: c.to });
     state.combat = null;
   }
 }
 
-function end(state: GameState, events: GameEvent[], result: 'repelled' | 'stalemate' | 'held'): void {
+function end(state: GameState, events: GameEvent[], result: 'repelled' | 'held'): void {
   const c = state.combat!;
   events.push({ type: 'combatEnded', result, attacker: c.attacker, defender: c.defender, from: c.from, to: c.to });
   state.combat = null;

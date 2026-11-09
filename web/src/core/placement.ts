@@ -41,6 +41,14 @@ export function canPlace(state: GameState, player: PlayerId, cardId: string, pos
 
   const target = getTile(state, pos);
 
+  if (def.upgrades) {
+    if (!target) return fail('noTile');
+    if (target.owner !== player) return fail('notOwner');
+    if (target.card !== def.upgrades) return fail('placeRequirement');
+    if (def.placeRequires && !evaluate(def.placeRequires, state, pos)) return fail('placeRequirement');
+    return { ok: true };
+  }
+
   if (isTileKind(def.kind)) {
     if (target) return fail('occupied');
     // Your first tile may go anywhere; after that it must touch one of yours.
@@ -143,7 +151,9 @@ export function forcePlace(
   }
 
   if (isTileKind(def.kind)) {
-    setTile(state, pos, { uid, card: cardId, owner, sprite, units: [], buildings: [] });
+    // an upgrade keeps what stood on the old tile (and its damage)
+    const old = def.upgrades ? getTile(state, pos) : null;
+    setTile(state, pos, { units: [], buildings: [], ...old, uid, card: cardId, owner, sprite });
     return state;
   }
 

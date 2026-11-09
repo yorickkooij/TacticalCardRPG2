@@ -1,14 +1,15 @@
 import { getTile, neighbourPositions } from './board';
 import {
+  endBattle,
   occupy,
-  pickUnit,
   startCombat,
+  strike,
   validateAttack,
+  validateEndBattle,
   validateOccupy,
-  validatePickUnit,
+  validateStrike,
 } from './combat';
 import type { CombatError } from './combat';
-import { FORTIFICATION_REPAIR } from './combat';
 import { checkAfterAction, checkAfterHarvest, checkRoundStart, checkTurnStart } from './goals';
 import { harvestYields } from './harvest';
 import { findRoute, groupAllowance, movementLeft, movementOf, routesFrom, withinReach } from './movement';
@@ -31,12 +32,14 @@ export type Action =
   | { type: 'shuffle'; player: PlayerId }
   | { type: 'move'; player: PlayerId; from: Pos; to: Pos; units: number[] }
   | { type: 'attack'; player: PlayerId; from: Pos; to: Pos }
-  | { type: 'pickUnit'; player: PlayerId; unit: number }
+  /** In a battle: attacking `unit` attacks defending unit `target`, or the tile (null). */
+  | { type: 'strike'; player: PlayerId; unit: number; target: number | null }
+  | { type: 'endBattle'; player: PlayerId }
   | { type: 'occupy'; player: PlayerId; units: number[] }
   | { type: 'endPhase'; player: PlayerId };
 
-/** Actions that belong to an ongoing fight; the defender may act during the attacker's turn. */
-const COMBAT_ACTIONS = new Set<Action['type']>(['pickUnit', 'occupy']);
+/** Actions that belong to an ongoing fight. */
+const COMBAT_ACTIONS = new Set<Action['type']>(['strike', 'endBattle', 'occupy']);
 
 export type GameEvent =
   | { type: 'paid'; player: PlayerId; cost: Partial<Resources> }
@@ -58,7 +61,6 @@ export type GameEvent =
   | { type: 'gameOver'; winner: PlayerId | null; reason: OutcomeReason }
   | { type: 'harvested'; player: PlayerId; pos: Pos; resource: Resource; amount: number }
   | { type: 'combatStarted'; attacker: PlayerId; defender: PlayerId | null; from: Pos; to: Pos }
-  | { type: 'fightersChosen'; attackerUnit: number; defenderUnit: number }
   | {
       type: 'exchange';
       attackerUnit: number;
@@ -79,11 +81,13 @@ export type GameEvent =
   | { type: 'occupied'; player: PlayerId; from: Pos; to: Pos; units: number[] }
   | { type: 'siege'; pos: Pos; strikes: { uid: number; damage: number }[]; damage: number; left: number; max: number }
   | { type: 'fortificationFell'; pos: Pos }
+  /** End of turn: all damage on this tile wore off (unit defense and fortification points). */
+  | { type: 'healed'; pos: Pos; units: number; fortification: number }
   | {
       type: 'combatEnded';
       /** 'decided': the game ended, or one side dropped out of the game, mid-fight. */
-      /** held = the fortification survived the attack. */
-      result: 'captured' | 'repelled' | 'stalemate' | 'held' | 'decided';
+      /** repelled = every attacking unit died; held = the tile survived the battle. */
+      result: 'captured' | 'repelled' | 'held' | 'decided';
       attacker: PlayerId;
       defender: PlayerId | null;
       from: Pos;
@@ -124,8 +128,10 @@ export function validate(state: GameState, action: Action): Validation {
 
   if (COMBAT_ACTIONS.has(action.type)) {
     switch (action.type) {
-      case 'pickUnit':
-        return validatePickUnit(state, action.player, action.unit);
+      case 'strike':
+        return validateStrike(state, action.player, action.unit, action.target);
+      case 'endBattle':
+        return validateEndBattle(state, action.player);
       case 'occupy':
         return validateOccupy(state, action.player, action.units);
     }
@@ -136,7 +142,8 @@ export function validate(state: GameState, action: Action): Validation {
   switch (action.type) {
     case 'attack':
       return validateAttack(state, action.player, action.from, action.to);
-    case 'pickUnit':
+    case 'strike':
+    case 'endBattle':
     case 'occupy':
       return fail('noCombat'); // unreachable: handled above
     case 'place':
@@ -216,6 +223,8 @@ export function apply(state: GameState, action: Action): ApplyResult {
       player.hand.splice(player.hand.indexOf(action.card), 1);
       player.resources.ap -= PLAY_AP_COST;
       forcePlace(next, action.player, action.card, action.pos, true);
+      const replaced = getCard(action.card).upgrades;
+      if (replaced) player.hand.push(replaced);
       const cost: Partial<Resources> = {};
       for (const r of RESOURCES) if (before[r] !== player.resources[r]) cost[r] = before[r] - player.resources[r];
       if (Object.keys(cost).length) events.push({ type: 'paid', player: action.player, cost });
@@ -265,8 +274,11 @@ export function apply(state: GameState, action: Action): ApplyResult {
     case 'attack':
       startCombat(next, action.player, action.from, action.to, events);
       break;
-    case 'pickUnit':
-      pickUnit(next, action.player, action.unit, events);
+    case 'strike':
+      strike(next, action.unit, action.target, events);
+      break;
+    case 'endBattle':
+      endBattle(next, events);
       break;
     case 'occupy':
       occupy(next, action.player, action.units, events);
@@ -289,6 +301,17 @@ export function apply(state: GameState, action: Action): ApplyResult {
 
 /** Pass the turn on, then run the new player's harvest (mutates `state`). */
 export function startNextTurn(state: GameState, events: GameEvent[]): void {
+  // Like Magic: the Gathering, damage only lasts until the end of the turn.
+  for (let y = 0; y < state.height; y++)
+    for (let x = 0; x < state.width; x++) {
+      const tile = state.board[y]?.[x];
+      if (!tile) continue;
+      const units = tile.units.reduce((sum, u) => sum + u.damage, 0);
+      const fortification = tile.fortificationDamage ?? 0;
+      for (const u of tile.units) u.damage = 0;
+      delete tile.fortificationDamage;
+      if (units || fortification) events.push({ type: 'healed', pos: { x, y }, units, fortification });
+    }
   // AP doesn't carry over: whatever is left at the end of a turn is lost.
   const ending = findPlayer(state, state.turn.player)!;
   if (ending.resources.ap !== 0) {
@@ -315,10 +338,6 @@ export function beginTurn(state: GameState, player: PlayerId, round: number, eve
   state.turn = { player, phase: 'place', round, drawn: 0, shuffled: 0, attackedFrom: [] };
   // Fresh movement points for this player's units.
   for (const row of state.board) for (const tile of row) for (const u of tile?.units ?? []) if (u.owner === player) u.moved = 0;
-  // The player's damaged fortifications are repaired a little.
-  for (const row of state.board)
-    for (const tile of row)
-      if (tile && tile.owner === player && tile.fortificationDamage) tile.fortificationDamage = Math.max(0, tile.fortificationDamage - FORTIFICATION_REPAIR);
   events.push({ type: 'turnStarted', player, round });
   harvestInto(state, player, events);
   if (round === 1) drawOpening(state, player, events);
