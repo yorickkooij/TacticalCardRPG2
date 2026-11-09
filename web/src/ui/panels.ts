@@ -14,11 +14,12 @@ import {
   hasMovesLeft,
   movementLeft,
   movementOf,
+  statSources,
   tileStats,
   unitStats,
   validate,
 } from '../core';
-import type { CardKind, GameState, Player, Pos, Resources } from '../core';
+import type { CardKind, GameState, Player, Pos, Resources, StatSource } from '../core';
 import { RESOURCE_ICON } from '../render/assets';
 import { cardHtml } from './cardHtml';
 import { cardTooltipHtml } from './cardTooltip';
@@ -35,6 +36,13 @@ function resourceList(r: Partial<Resources> | undefined, empty = ''): string {
     (k) => `<span class="res">${icon(RESOURCE_ICON[k], k)}${r![k]}</span>`,
   );
   return parts.length ? parts.join('') : empty;
+}
+
+/** "Forest 2 · Road −1" style breakdown; empty when the tile alone explains the number. */
+function sourcesHtml(sources: StatSource[]): string {
+  if (sources.length < 2) return '';
+  const parts = sources.map((s, i) => `${escapeHtml(s.label)} ${i && s.amount > 0 ? '+' : ''}${s.amount}`.replace('-', '−'));
+  return ` <span class="hint">(${parts.join(' · ')})</span>`;
 }
 
 const activePlayer = (s: GameState): Player => s.players.find((p) => p.id === s.turn.player)!;
@@ -148,7 +156,7 @@ export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boole
     els.endPhase.textContent = hasMovesLeft(state, p.id) ? 'To movement →' : 'End turn';
   } else {
     els.help.textContent =
-      'Click one of your tiles with units, tick who goes, then click a green tile. Moving is free: each unit has movement points per turn, and each step costs the terrain\'s travel cost. A unit that hasn\'t moved yet can always take one step.';
+      'Click one of your tiles with units, tick who goes, then click a green tile. Moving is free: each unit has movement points per turn, and each step costs the travel cost in the tile\'s top-left corner (a Road can make it free). A unit that hasn\'t moved yet can always take one step. Attacking a tile: first beat its units, then its fortification (top-right corner). All damage wears off at the end of the turn.';
     els.endPhase.textContent = 'End turn';
   }
   els.endPhase.disabled = busy || setup;
@@ -273,7 +281,7 @@ export function tileInfoHtml(state: GameState, pos: Pos, picker?: UnitPicker): s
         <span class="stats">
           ${icon(`icon_${s.type}2`, `${s.type} · attack`)}${s.attack}
           ${icon('icon_health2', 'defense')}${s.defense}/${s.maxDefense}
-          <span class="mp" title="Movement points left this turn">move ${movementLeft(u)}/${movementOf(u)}</span>
+          <span class="mp" title="Movement points left this turn">${icon('icon_move', 'movement')}${movementLeft(u)}/${movementOf(u)}</span>
         </span>
         ${bonus ? `<span class="bonus">✦ ${bonus}</span>` : ''}
       </li>`;
@@ -298,13 +306,17 @@ export function tileInfoHtml(state: GameState, pos: Pos, picker?: UnitPicker): s
       <div>
         <strong>${escapeHtml(def.name)}</strong>
         <span class="owner" style="--pc:${owner?.color ?? '#888'}">${owner ? escapeHtml(owner.name) : 'Neutral'}</span>
-        <div class="hint">(${pos.x}, ${pos.y}) · ${stats.travelCost === null ? 'impassable' : `travel cost ${stats.travelCost}`}</div>
+        <div class="hint">(${pos.x}, ${pos.y})</div>
       </div>
     </div>
     <div class="row"><span class="label">Yield</span>${resourceList(stats.yield, '—')}</div>
+    <div class="row" title="Movement points a unit spends to step onto this tile (only your own tiles can be entered)">
+      <span class="label">Travel</span>${icon('icon_move', 'travel cost')}${
+        stats.travelCost === null ? 'impassable' : `${stats.travelCost}${sourcesHtml(statSources(state, pos, 'travelCost'))}`
+      }</div>
     ${
       stats.fortification > 0
-        ? `<div class="row" title="Defends the tile once its units are gone; repaired 1 per turn"><span class="label">Fortification</span>${fortificationLeft(state, pos)}/${stats.fortification}</div>`
+        ? `<div class="row" title="Once the defending units are gone, each attacking unit strikes it once for its attack. At 0 the tile is captured. All damage wears off at the end of the turn."><span class="label">Fortification</span>${icon('icon_fort', 'fortification')}${fortificationLeft(state, pos)}/${stats.fortification}${sourcesHtml(statSources(state, pos, 'fortification'))}</div>`
         : ''
     }
     <div class="row"><span class="label">Slots</span>

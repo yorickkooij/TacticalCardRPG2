@@ -303,10 +303,12 @@ function logEvents(events: GameEvent[]) {
       case 'fortificationFell':
         log(`The fortification at (${e.pos.x}, ${e.pos.y}) fell!`, 'turn');
         break;
+      case 'healed':
+        log(`End of turn: damage at (${e.pos.x}, ${e.pos.y}) wears off.`);
+        break;
       case 'combatEnded':
         if (e.result === 'repelled') log('The attack was repelled.');
-        else if (e.result === 'stalemate') log('The attack stalled.');
-        else if (e.result === 'held') log('The fortification held.');
+        else if (e.result === 'held') log('The tile held.');
         break;
       case 'playerLost':
         log(lossText(ui.game, e.player, e.reason), 'turn');
@@ -456,7 +458,7 @@ function showGameOver(events: GameEvent[]) {
   setStatus(`<b>${escapeHtml(title)}</b> ${escapeHtml(detail)}`);
 }
 
-const FIGHT_ACTIONS = new Set<Action['type']>(['attack', 'pickUnit', 'occupy']);
+const FIGHT_ACTIONS = new Set<Action['type']>(['attack', 'strike', 'endBattle', 'occupy']);
 
 /** Pass-the-device cover: hides the hand until the next player taps Start. */
 async function passDevice(title: string, detail: string, color: string, shown?: GameState) {

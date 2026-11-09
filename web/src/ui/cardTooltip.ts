@@ -14,11 +14,16 @@ const ICONS: Record<string, string> = {
   stealth: 'icon_stealth2',
   unitSlots: 'icon_units',
   buildingSlots: 'icon_buildings',
+  travelCost: 'icon_move',
+  movement: 'icon_move',
+  fortification: 'icon_fort',
 };
 
 const MOD_LABEL: Record<string, string> = {
   ap: 'AP',
   travelCost: 'travel cost',
+  fortification: 'fortification',
+  movement: 'movement per turn',
   unitSlots: 'unit slots',
   buildingSlots: 'building slots',
 };
@@ -37,7 +42,7 @@ function escape(s: string): string {
 function stat(key: string, value: number, signed = false): string {
   const icon = ICONS[key];
   const text = signed && value > 0 ? `+${value}` : `${value}`;
-  return `<span class="stat" title="${key}"><img src="/assets/icons/${icon}.png" alt="${key}">${text}</span>`;
+  return `<span class="stat" title="${MOD_LABEL[key] ?? key}"><img src="/assets/icons/${icon}.png" alt="${MOD_LABEL[key] ?? key}">${text}</span>`;
 }
 
 function row(label: string, items: string[]): string {
@@ -51,18 +56,19 @@ function resources(r: Partial<Record<Resource, number>> | undefined): string[] {
 
 export function cardTooltipHtml(def: CardDef): string {
   const isTile = def.kind === 'settlement' || def.kind === 'environment';
-  const combat = def.combat ? [stat(def.combat.type, def.combat.attack), stat('defense', def.combat.defense)] : [];
+  const combat = def.combat
+    ? [stat(def.combat.type, def.combat.attack), stat('defense', def.combat.defense), stat('movement', def.movement ?? DEFAULT_MOVEMENT)]
+    : [];
   const capacity = [
     ...(def.unitSlots ? [stat('unitSlots', def.unitSlots, !isTile)] : []),
     ...(def.buildingSlots ? [stat('buildingSlots', def.buildingSlots, !isTile)] : []),
   ];
-  const travel = def.impassable
-    ? 'Impassable'
-    : isTile
-      ? `Travel cost ${def.travelCost ?? 1}`
-      : def.travelCost
-        ? `Travel cost ${def.travelCost > 0 ? '+' : ''}${def.travelCost}`
-        : '';
+  // Terrain: what it costs to step on, and how well it holds out once its units are gone.
+  const terrain = [
+    ...(isTile && !def.impassable ? [stat('travelCost', def.travelCost ?? 1)] : []),
+    ...(!isTile && def.travelCost ? [stat('travelCost', def.travelCost, true)] : []),
+    ...(def.fortification ? [stat('fortification', def.fortification, !isTile)] : []),
+  ];
   const synergies = (def.effects ?? [])
     .map((e) => {
       const mods = Object.entries(e.add)
@@ -75,7 +81,7 @@ export function cardTooltipHtml(def: CardDef): string {
 
   const unitInfo =
     def.kind === 'unit'
-      ? `<div class="label">Movement ${def.movement ?? DEFAULT_MOVEMENT} per turn · recruit in a settlement${
+      ? `<div class="label">Recruit in a settlement${
           def.recruitOn?.length ? ` or on ${def.recruitOn.map((id) => escape(getCard(id).name)).join(', ')}` : ''
         }</div>`
       : '';
@@ -88,9 +94,9 @@ export function cardTooltipHtml(def: CardDef): string {
     ${row('Yield', resources(def.yield))}
     ${row('Stats', combat)}
     ${row(isTile ? 'Capacity' : 'Grants', capacity)}
-    ${travel ? `<div class="label">${travel}</div>` : ''}
+    ${row('Terrain', terrain)}
+    ${def.impassable ? '<div class="label">Impassable</div>' : ''}
     ${unitInfo}
-    ${def.fortification ? `<div class="label">Fortification ${isTile ? '' : '+'}${def.fortification}: the tile holds out once its units are gone</div>` : ''}
     ${synergies ? `<p>${synergies}</p>` : ''}
   `;
 }

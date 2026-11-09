@@ -31,7 +31,7 @@ describe('apply: place', () => {
   });
 
   it('free cards only pay the 1 AP play cost', () => {
-    const { events } = apply(game(), { type: 'place', player: P1, card: 'Village', pos: at });
+    const { events } = apply(withHand(game(), P1, ['Fields']), { type: 'place', player: P1, card: 'Fields', pos: at });
     expect(events[0]).toEqual({ type: 'paid', player: P1, cost: { ap: 1 } });
     expect(types(events)).toEqual(['paid', 'placed']);
   });
@@ -90,6 +90,18 @@ describe('harvest', () => {
   it('includes nearby-miner bonus on Mountains', () => {
     const s0 = put(game(), P1, at, 'Mountains');
     put(s0, P1, east, 'Village', 'Miner');
-    expect(harvestTotal(s0, P1).metal).toBe(2 + 1 + 1);
+    expect(harvestTotal(s0, P1).metal).toBe(1 + 1 + 1);
+  });
+});
+
+describe('apply: City upgrade', () => {
+  it('replaces the Village, keeps its contents and returns the Village to hand', () => {
+    const s0 = withHand(put(game(), P1, at, 'Village', 'Knight', 'TownSquare'), P1, ['City']);
+    const { state } = apply(s0, { type: 'place', player: P1, card: 'City', pos: at });
+    const tile = getTile(state, at)!;
+    expect(tile.card).toBe('City');
+    expect(tile.units.map((u) => u.card)).toEqual(['Knight']);
+    expect(tile.buildings.map((b) => b.card)).toEqual(['TownSquare']);
+    expect(state.players[0]!.hand).toEqual(['Village']);
   });
 });

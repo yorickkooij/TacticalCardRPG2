@@ -401,7 +401,7 @@ button.primary {
 }
 
 .combat-dialog {
-  width: min(720px, 100%);
+  width: min(760px, 100%);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
   background: var(--panel);
@@ -424,54 +424,65 @@ button.primary {
   font-size: 18px;
 }
 
-.arena {
-  display: grid;
-  grid-template-columns: 1fr minmax(280px, 2fr) 1fr;
-  gap: 10px;
-  padding: 12px;
+.field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px;
+  padding: 10px;
+  background: #1e2a34;
+  overflow: hidden;
 }
 
-.side h3 {
-  margin: 0 0 6px;
+.field .row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: calc(64 * var(--art));
+}
+
+.field .units {
+  padding-top: 18px; /* room for the names above the cards */
+}
+
+.field .row .empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.field .midline {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #4a5a66, transparent);
+}
+
+.tile-row {
+  --card: calc(64 * var(--art));
+  gap: 12px;
+}
+
+.tile-row .tile-info {
+  display: grid;
+  gap: 4px;
+  min-width: 140px;
   font-size: 13px;
+}
+
+.tile-row .tile-info b {
   color: var(--pc);
 }
 
-.roster {
-  list-style: none;
-  margin: 0;
+.tile-card {
+  position: relative;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  border: 2px solid transparent;
+  background: none;
 }
 
-.roster li {
-  display: grid;
-  grid-template-columns: calc(48 * var(--art)) 1fr;
-  column-gap: 6px;
-  align-items: center;
-  padding: 2px;
-  border: 1px solid transparent;
-  font-size: 13px;
-}
-
-.roster li .sprite {
-  grid-row: span 2;
-}
-
-.roster li.fighting {
-  border-color: var(--pc);
-}
-
-.roster li.dead {
-  opacity: 0.3;
-  filter: grayscale(1);
-}
-
-.roster li.empty {
-  display: block;
-  color: var(--muted);
+.tile-card.hurt {
+  animation: hurt 0.35s steps(2) 2;
 }
 
 .hp {
@@ -492,31 +503,16 @@ button.primary {
   transform: scaleX(-1);
 }
 
-.stage {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-height: 170px;
-  padding: 8px;
-  background: linear-gradient(90deg, rgba(39, 148, 163, 0.18), rgba(200, 58, 34, 0.18)), #1e2a34;
-  overflow: hidden;
-}
-
-.vs {
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.fighter-slot {
-  width: calc(128 * var(--art));
-  height: calc(128 * var(--art));
-}
-
 /* XNA CardInFight at 2×: 64px attack-card frame */
 .fighter {
   position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: opacity 0.3s, filter 0.3s;
   width: calc(128 * var(--art));
   height: calc(128 * var(--art));
   background: url(/assets/cards/card_unit_attack.png) 0 0 / 100% 100%;
@@ -573,28 +569,6 @@ button.primary {
   text-align: center;
   font-size: 13px;
   color: var(--text);
-}
-
-.fighter.enter-left {
-  animation: enter-left 0.45s ease-out;
-}
-
-.fighter.enter-right {
-  animation: enter-right 0.45s ease-out;
-}
-
-@keyframes enter-left {
-  from {
-    transform: translateX(-160px);
-    opacity: 0;
-  }
-}
-
-@keyframes enter-right {
-  from {
-    transform: translateX(160px);
-    opacity: 0;
-  }
 }
 
 .fighter.hurt {
@@ -721,52 +695,6 @@ button.primary {
   color: #ff9a80;
 }
 
-.choice-list,
-.attack-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 6px;
-}
-
-.choice {
-  display: grid;
-  grid-template-columns: calc(48 * var(--art)) 1fr;
-  column-gap: 8px;
-  text-align: left;
-  align-items: center;
-}
-
-.choice .sprite {
-  grid-row: span 3;
-}
-
-.choice .stats {
-  font-size: 12px;
-}
-
-.attack-list {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.attack {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 8px 4px;
-}
-
-.attack img {
-  width: calc(64 * var(--art));
-  height: calc(64 * var(--art));
-  image-rendering: pixelated;
-}
-
-.attack small {
-  color: var(--muted);
-  font-size: 11px;
-}
-
 .occupy-list {
   display: flex;
   flex-wrap: wrap;
@@ -784,16 +712,6 @@ button.primary {
   font-size: 18px;
 }
 
-@media (max-width: 640px) {
-  .arena {
-    grid-template-columns: 1fr 1fr;
-  }
-  .stage {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-}
-
 /* fortification points under the defender's units in the fight screen */
 .combat-dialog .fortification {
   position: relative;
@@ -802,7 +720,68 @@ button.primary {
   margin-top: 6px;
   font-size: 13px;
 }
-.combat-dialog .fortification .hp {
+.combat-dialog .fortification .field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px;
+  padding: 10px;
+  background: #1e2a34;
+  overflow: hidden;
+}
+
+.field .row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: calc(64 * var(--art));
+}
+
+.field .units {
+  padding-top: 18px; /* room for the names above the cards */
+}
+
+.field .row .empty {
+  margin: 0;
+  color: var(--muted);
+}
+
+.field .midline {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #4a5a66, transparent);
+}
+
+.tile-row {
+  --card: calc(64 * var(--art));
+  gap: 12px;
+}
+
+.tile-row .tile-info {
+  display: grid;
+  gap: 4px;
+  min-width: 140px;
+  font-size: 13px;
+}
+
+.tile-row .tile-info b {
+  color: var(--pc);
+}
+
+.tile-card {
+  position: relative;
+  padding: 0;
+  border: 2px solid transparent;
+  background: none;
+}
+
+.tile-card.hurt {
+  animation: hurt 0.35s steps(2) 2;
+}
+
+.hp {
   display: block;
   height: 6px;
   background: rgba(0, 0, 0, 0.35);
@@ -816,21 +795,107 @@ button.primary {
   opacity: 0.5;
 }
 
-/* defender's answer list: advantage badge and damage forecast */
-.choice .edge {
+/* picking attacker and target */
+.field button.fighter,
+.field button.tile-card {
+  cursor: pointer;
+}
+
+.field button.fighter:hover,
+.field button.fighter:focus-visible,
+.field button.tile-card:hover,
+.field button.tile-card:focus-visible {
+  outline-color: var(--accent);
+}
+
+.fighter.selected {
+  outline-color: var(--accent);
+  transform: translateY(-6px);
+}
+
+.fighter.spent {
+  opacity: 0.55;
+  filter: grayscale(0.8);
+}
+
+.fighter.target.good,
+.tile-card.target {
+  outline-color: #6fcf4a;
+}
+
+.fighter.target.bad {
+  outline-color: #ff6b5a;
+}
+
+.fighter .forecast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(-10 * var(--art));
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  white-space: nowrap;
   font-size: 11px;
-  padding: 0 4px;
-  border-radius: 3px;
+  color: #fff;
+  background: #1a252f;
+  border: 1px solid #000;
 }
-.choice .edge.good {
+
+.fighter .forecast.good {
   background: #3f7a3a;
-  color: #fff;
 }
-.choice .edge.bad {
+
+.fighter .forecast.bad {
   background: #8a3a2e;
-  color: #fff;
 }
-.choice .forecast {
-  font-size: 12px;
-  color: var(--muted);
+
+.battle-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* XNA stand-off: armies slide past each other over scrolling red (enemy) / blue (you) */
+.standoff {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+}
+
+.standoff .half {
+  position: relative;
+  overflow: hidden;
+  background-size: calc(96 * var(--art)) 100%;
+  image-rendering: pixelated;
+  animation: standoff-scroll 1.6s linear infinite;
+}
+
+.standoff .half.enemy {
+  background-image: url(/assets/ui/fightredback.png);
+}
+
+.standoff .half.mine {
+  background-image: url(/assets/ui/fightblueback.png);
+  animation-direction: reverse;
+}
+
+@keyframes standoff-scroll {
+  to {
+    background-position-x: calc(96 * var(--art));
+  }
+}
+
+.standoff .army {
+  position: absolute;
+  left: 0;
+  bottom: 8%;
+  display: flex;
+  gap: calc(8 * var(--art));
+}
+
+.standoff .army img {
+  width: calc(96 * var(--art));
+  height: calc(60 * var(--art));
+  image-rendering: pixelated;
 }

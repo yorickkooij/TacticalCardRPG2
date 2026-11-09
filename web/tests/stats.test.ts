@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tileStats, unitStats, getTile } from '../src/core';
+import { statSources, tileStats, unitStats, getTile } from '../src/core';
 import { P1, P2, game, put, unitUid } from './helpers';
 
 const at = { x: 3, y: 3 };
@@ -9,12 +9,13 @@ const farEast = { x: 5, y: 3 };
 describe('tile base stats', () => {
   it.each([
     ['Fields', { food: 1, wood: 1, metal: 0, ap: 0 }, 1, 1, 1],
-    ['Volcano', { food: 1, wood: 0, metal: 2, ap: 0 }, 2, 2, 1],
-    ['Mountains', { food: 0, wood: 0, metal: 2, ap: 0 }, 0, 1, 5],
+    ['Volcano', { food: 1, wood: 0, metal: 1, ap: 0 }, 2, 2, 2],
+    ['Mountains', { food: 0, wood: 0, metal: 1, ap: 0 }, 0, 1, 3],
     ['Forest', { food: 0, wood: 1, metal: 0, ap: 0 }, 2, 1, 2],
     ['Ocean', { food: 1, wood: 0, metal: 0, ap: 0 }, 0, 0, null],
-    ['Lake', { food: 1, wood: 0, metal: 0, ap: 0 }, 1, 1, 1],
-    ['Village', { food: 0, wood: 0, metal: 0, ap: 3 }, 3, 4, 1],
+    ['Lake', { food: 1, wood: 0, metal: 0, ap: 0 }, 1, 1, 2],
+    ['Village', { food: 0, wood: 0, metal: 0, ap: 3 }, 2, 1, 1],
+    ['City', { food: 0, wood: 0, metal: 0, ap: 5 }, 4, 3, 1],
   ] as const)('%s', (card, yields, unitSlots, buildingSlots, travelCost) => {
     const s = put(game(), P1, at, card);
     const stats = tileStats(s, at);
@@ -26,24 +27,31 @@ describe('tile base stats', () => {
   });
 });
 
+describe('natural fortification', () => {
+  it.each([['Forest', 1], ['Volcano', 2], ['Mountains', 2], ['Fields', 0], ['Lake', 0]] as const)('%s: %i', (card, fort) => {
+    expect(tileStats(put(game(), P1, at, card), at).fortification).toBe(fort);
+  });
+});
+
 describe('contents add to the tile', () => {
   it('unit and building yields are summed into the tile', () => {
     const s = put(game(), P1, at, 'Village', 'Miner', 'Lumberjack', 'Inn', 'School');
-    expect(tileStats(s, at).yield).toEqual({ food: 1, wood: 1, metal: 1, ap: 4 });
+    expect(tileStats(s, at).yield).toEqual({ food: 0, wood: 1, metal: 1, ap: 4 });
   });
 
-  it('Road: +1 AP, -1 travel cost, +1 building slot', () => {
+  it('Road: -1 travel cost, +1 unit slot, +1 building slot', () => {
     const s = put(game(), P1, at, 'Fields', 'Road');
     const stats = tileStats(s, at);
-    expect(stats.yield.ap).toBe(1);
+    expect(stats.yield.ap).toBe(0);
     expect(stats.travelCost).toBe(0);
+    expect(stats.unitSlots).toBe(2);
     expect(stats.buildingSlots).toBe(2);
   });
 
   it('Church and Castle add unit slots, School adds a building slot', () => {
     const s = put(game(), P1, at, 'Village', 'Church', 'Castle', 'School');
-    expect(tileStats(s, at).unitSlots).toBe(5);
-    expect(tileStats(s, at).buildingSlots).toBe(5);
+    expect(tileStats(s, at).unitSlots).toBe(4);
+    expect(tileStats(s, at).buildingSlots).toBe(2);
   });
 
   it('units do not make a tile more expensive to cross', () => {
@@ -65,9 +73,9 @@ describe('tile synergies', () => {
     expect(tileStats(s, at).yield.wood).toBe(3);
   });
 
-  it('Miner on a Volcano: +1 metal (4 total)', () => {
+  it('Miner on a Volcano: +1 metal (3 total)', () => {
     const s = put(game(), P1, at, 'Volcano', 'Miner');
-    expect(tileStats(s, at).yield.metal).toBe(4);
+    expect(tileStats(s, at).yield.metal).toBe(3);
   });
 
   it('workers off their home tile get no bonus', () => {
@@ -88,7 +96,7 @@ describe('tile synergies', () => {
   it('Miner next to your Mountains: +1 metal on the Miner\'s tile', () => {
     const s = put(game(), P1, at, 'Mountains');
     put(s, P1, east, 'Village', 'Miner');
-    expect(tileStats(s, at).yield.metal).toBe(2); // the Mountains themselves are unchanged
+    expect(tileStats(s, at).yield.metal).toBe(1); // the Mountains themselves are unchanged
     expect(tileStats(s, east).yield.metal).toBe(2); // Miner 1 + bonus 1
   });
 
@@ -168,5 +176,18 @@ describe('unit synergies', () => {
     expect(unitStats(s, at, uid)).toMatchObject({ maxDefense: 8, defense: 5 });
     getTile(s, at)!.units[0]!.damage = 99;
     expect(unitStats(s, at, uid).defense).toBe(0);
+  });
+});
+
+describe('statSources', () => {
+  it('lists where travel cost and fortification come from', () => {
+    const s = put(game(), P1, at, 'Village', 'Road', 'Castle', 'Church');
+    expect(statSources(s, at, 'travelCost')).toEqual([{ label: 'Village', amount: 1 }, { label: 'Road', amount: -1 }]);
+    expect(statSources(s, at, 'fortification')).toEqual([
+      { label: 'Village', amount: 3 },
+      { label: 'Castle', amount: 3 },
+      { label: 'Church', amount: 1 },
+    ]);
+    expect(tileStats(s, at).fortification).toBe(7);
   });
 });

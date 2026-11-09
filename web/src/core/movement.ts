@@ -12,7 +12,7 @@ import type { GameState, PlayerId, Pos, UnitInstance } from './types';
 // - a unit that hasn't moved yet this turn can always take a single step, however
 //   expensive, so rough terrain slows units down but never walls them in
 // Port change: XNA's A* treated cost ≤ 0 as a wall, so Fields + Road (cost 0) became
-// impassable by accident. Every step now costs at least MIN_STEP_COST instead.
+// impassable by accident. Now a step costs at least MIN_STEP_COST (0: Roads can make it free).
 
 export interface Route {
   /** Positions from start to destination, inclusive. */

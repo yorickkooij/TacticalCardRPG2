@@ -222,7 +222,7 @@ describe('playing a card costs AP', () => {
     const s0 = game();
     const { state, events } = apply(s0, { type: 'place', player: P1, card: 'Village', pos: { x: 0, y: 0 } });
     expect(state.players[0]!.resources.ap).toBe(TEST_PURSE.ap - 1);
-    expect(events[0]).toEqual({ type: 'paid', player: P1, cost: { ap: 1 } });
+    expect(events[0]).toEqual({ type: 'paid', player: P1, cost: { food: 2, wood: 2, ap: 1 } });
   });
 
   it('cannot play without AP', () => {

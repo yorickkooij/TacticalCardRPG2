@@ -25,8 +25,8 @@ describe('card data integrity', () => {
   it('contains every card from the original cardDef.xml', () => {
     const expected = [
       'Archer', 'Knight', 'Assassin', 'Farmer', 'Lumberjack', 'Miner',
-      'Village',
-      'Road', 'Inn', 'Harbour', 'Church', 'School', 'Castle',
+      'Village', 'City',
+      'Road', 'TownSquare', 'Inn', 'Harbour', 'Church', 'School', 'Castle',
       'Fields', 'Volcano', 'Mountains', 'Forest', 'Ocean', 'Lake',
     ];
     expect(allCards().map((c) => c.id).sort()).toEqual([...expected].sort());
@@ -62,13 +62,13 @@ describe('card data integrity', () => {
     expect(getCard('Miner').combat).toEqual({ type: 'melee', attack: 1, defense: 3 });
   });
 
-  it('keeps the original costs', () => {
+  it('has the redesigned costs', () => {
     expect(getCard('Archer').cost).toEqual({ food: 2, wood: 2 });
     expect(getCard('Knight').cost).toEqual({ food: 2, metal: 2 });
     expect(getCard('Assassin').cost).toEqual({ food: 2, wood: 1, metal: 1 });
-    expect(getCard('Inn').cost).toEqual({ food: 2, wood: 5 });
-    expect(getCard('Castle').cost).toEqual({ wood: 3, metal: 2 });
-    expect(getCard('Road').cost).toBeUndefined();
-    expect(getCard('Village').cost).toBeUndefined();
+    expect(getCard('Inn').cost).toEqual({ food: 1, wood: 2 });
+    expect(getCard('Castle').cost).toEqual({ wood: 4, metal: 3 });
+    expect(getCard('Road').cost).toEqual({ wood: 1 });
+    expect(getCard('Village').cost).toEqual({ food: 2, wood: 2 });
   });
 });

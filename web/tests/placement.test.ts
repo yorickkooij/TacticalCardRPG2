@@ -50,7 +50,7 @@ describe('placing units and buildings', () => {
   });
 
   it('Church adds a unit slot to a full village', () => {
-    let s = put(game(), P1, at, 'Village', 'Farmer', 'Miner', 'Lumberjack');
+    let s = put(game(), P1, at, 'Village', 'Farmer', 'Miner');
     expect(reason(canPlace(s, P1, 'Knight', at))).toBe('noUnitSlot');
     s = place(s, P1, 'Church', at);
     expect(reason(canPlace(s, P1, 'Knight', at))).toBe('ok');
@@ -67,13 +67,32 @@ describe('placing units and buildings', () => {
     expect(reason(canPlace(s, P1, 'Road', at))).toBe('noBuildingSlot');
   });
 
-  it('Church and School must go in a settlement', () => {
+  it('Church, School and Town Square must go in a settlement', () => {
     const s = put(game(), P1, at, 'Volcano');
     put(s, P1, east, 'Village');
-    expect(reason(canPlace(s, P1, 'Church', at))).toBe('placeRequirement');
-    expect(reason(canPlace(s, P1, 'School', at))).toBe('placeRequirement');
-    expect(reason(canPlace(s, P1, 'Church', east))).toBe('ok');
-    expect(reason(canPlace(s, P1, 'School', east))).toBe('ok');
+    for (const card of ['Church', 'School', 'TownSquare']) {
+      expect(reason(canPlace(s, P1, card, at))).toBe('placeRequirement');
+      expect(reason(canPlace(s, P1, card, east))).toBe('ok');
+    }
+  });
+
+  it('City only goes on your own Village', () => {
+    const s = put(game(), P1, at, 'Village', 'Knight');
+    put(s, P1, east, 'Fields');
+    put(s, P2, { x: 0, y: 0 }, 'Village');
+    expect(reason(canPlace(s, P1, 'City', east))).toBe('placeRequirement');
+    expect(reason(canPlace(s, P1, 'City', { x: 3, y: 4 }))).toBe('noTile');
+    expect(reason(canPlace(s, P1, 'City', { x: 0, y: 0 }))).toBe('notOwner');
+    expect(reason(canPlace(s, P1, 'City', at))).toBe('ok');
+  });
+
+  it('Roads go on land only: not in a settlement, not on Ocean or Lake', () => {
+    const s = put(game(), P1, at, 'Fields');
+    put(s, P1, east, 'Village');
+    put(s, P1, { x: 2, y: 3 }, 'Lake');
+    expect(reason(canPlace(s, P1, 'Road', at))).toBe('ok');
+    expect(reason(canPlace(s, P1, 'Road', east))).toBe('placeRequirement');
+    expect(reason(canPlace(s, P1, 'Road', { x: 2, y: 3 }))).toBe('placeRequirement');
   });
 
   it('Mountains need a Road before anything else', () => {
@@ -125,7 +144,7 @@ describe('paying for cards', () => {
   it('rejects cards you cannot afford', () => {
     const s = createGame({ seed: 1, startingResources: { food: 2, wood: 4, metal: 0, ap: 0 } });
     put(s, P1, at, 'Village');
-    expect(reason(canPlace(s, P1, 'Inn', at))).toBe('cannotAfford');
+    expect(reason(canPlace(s, P1, 'Church', at))).toBe('cannotAfford');
     expect(reason(canPlace(s, P1, 'Knight', at))).toBe('cannotAfford');
     expect(reason(canPlace(s, P1, 'Archer', at))).toBe('ok');
   });
@@ -157,7 +176,7 @@ describe('paying for cards', () => {
   it('sprite variants are chosen deterministically from the seed', () => {
     const sprites = (seed: number) => {
       let s = place(game(seed), P1, 'Village', at);
-      for (let i = 0; i < 3; i++) s = place(s, P1, 'Miner', at);
+      for (let i = 0; i < 2; i++) s = place(s, P1, 'Miner', at);
       return getTile(s, at)!.units.map((u) => u.sprite);
     };
     expect(sprites(42)).toEqual(sprites(42));

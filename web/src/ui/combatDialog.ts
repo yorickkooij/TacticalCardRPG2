@@ -1,11 +1,14 @@
-import { ADVANTAGE_BONUS, FORTIFICATION_REPAIR, exchangeDamage, fortificationLeft, getCard, getTile, hasAdvantage, tileStats, unitStats } from '../core';
+import { ADVANTAGE_BONUS, exchangeDamage, fortificationLeft, getCard, getTile, hasAdvantage, tileStats, unitStats } from '../core';
 import type { Action, AttackType, GameEvent, GameState, Player, PlayerId, Pos } from '../core';
+import { cardHtml } from './cardHtml';
 import { playSound } from './sound';
 import { escapeHtml, icon } from './text';
 
-// The fight screen: the attacker picks a fighter in the open, the defender answers, and the
-// two duel until one falls. Nothing is secret, so there is no look-away gate: the device
-// just goes to whoever chooses next. Forced choices are made by the rules engine.
+// The battle screen, laid out like a card-game field, top to bottom: enemy tile, enemy
+// units, your units, your tile. Only the attacker chooses: pick one of your units, then
+// its target (an enemy unit, or the enemy tile once its units are gone). Each unit attacks
+// once. A battle opens with the XNA stand-off: both armies slide past each other over
+// scrolling red/blue backgrounds.
 
 export interface CombatHost {
   state(): GameState;
@@ -20,6 +23,7 @@ const ATTACK_ICON: Record<AttackType, string> = { melee: 'icon_melee', ranged: '
 const ATTACK_LABEL: Record<AttackType, string> = { melee: 'Melee', ranged: 'Ranged', stealth: 'Stealth' };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface FighterInfo {
   uid: number;
@@ -29,13 +33,14 @@ interface FighterInfo {
   attack: number;
   maxDefense: number;
   defense: number;
-  bonuses: string[];
 }
 
 export class CombatDialog {
   private result: Result | null = null;
   private header = { attacker: 0 as PlayerId, defender: null as PlayerId | null, from: { x: 0, y: 0 }, to: { x: 0, y: 0 } };
   private animating = false;
+  /** The attacking unit picked to attack next. */
+  private selected: number | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -49,6 +54,7 @@ export class CombatDialog {
   /** Close without callbacks (a new game replaced the one this fight belonged to). */
   dismiss(): void {
     this.result = null;
+    this.selected = null;
     this.root.hidden = true;
   }
 
@@ -66,32 +72,29 @@ export class CombatDialog {
     const { attacker, defender, from, to } = this.header;
     const atk = this.player(s, attacker);
     const def = defender === null ? null : this.player(s, defender);
-    const targetName = getCard(getTile(s, to)!.card).name;
 
-    // the attacker's pick waits on stage, in the open, while the defender answers
-    const shown = c && c.stage === 'pickUnits' && c.attackerUnit !== null ? this.fighterInfo(s, from, c.attackerUnit) : null;
+    // keep the selection valid; a lone ready unit is selected for you
+    const ready = c?.stage === 'attack' ? getTile(s, from)!.units.filter((u) => !c.spent.includes(u.uid)) : [];
+    if (!ready.some((u) => u.uid === this.selected)) this.selected = ready.length === 1 ? ready[0]!.uid : null;
 
     this.root.innerHTML = `
       <div class="combat-dialog" role="dialog" aria-modal="true" aria-labelledby="combat-title">
         <header class="combat-head">
           <h2 id="combat-title"><span class="chip" style="--pc:${atk.color}">${escapeHtml(atk.name)}</span> attacks
-            ${def ? `<span class="chip" style="--pc:${def.color}">${escapeHtml(def.name)}</span>'s` : 'the neutral'} ${escapeHtml(targetName)}</h2>
+            ${def ? `<span class="chip" style="--pc:${def.color}">${escapeHtml(def.name)}</span>'s` : 'the neutral'} ${escapeHtml(getCard(getTile(s, to)!.card).name)}</h2>
         </header>
-        <div class="arena">
-          ${this.rosterHtml(s, from, atk, 'attacker', c?.attackerUnit ?? null)}
-          <div class="stage">
-            <div class="fighter-slot left">${shown ? this.fighterHtml(shown, true) : ''}</div>
-            <div class="vs">VS</div>
-            <div class="fighter-slot right"></div>
-            <div class="fx-layer"></div>
-          </div>
-          ${this.rosterHtml(s, to, def, 'defender', c?.defenderUnit ?? null)}
+        <div class="field">
+          ${this.tileRowHtml(s, to, def, 'enemy')}
+          ${this.unitRowHtml(s, to, 'enemy')}
+          <div class="midline"></div>
+          ${this.unitRowHtml(s, from, 'mine')}
+          ${this.tileRowHtml(s, from, atk, 'mine')}
         </div>
-        <div class="controls">${this.controlsHtml(s, shown)}</div>
+        <div class="controls">${this.controlsHtml(s)}</div>
       </div>`;
 
     this.bindControls(s);
-    this.root.querySelector<HTMLElement>('.controls button:not([disabled])')?.focus();
+    this.root.querySelector<HTMLElement>('.controls button:not([disabled]), .field button:not([disabled])')?.focus();
   }
 
   private player(s: GameState, id: PlayerId): Player {
@@ -101,82 +104,83 @@ export class CombatDialog {
   private fighterInfo(s: GameState, pos: Pos, uid: number): FighterInfo {
     const unit = getTile(s, pos)!.units.find((u) => u.uid === uid)!;
     const st = unitStats(s, pos, uid);
-    return {
-      uid,
-      name: getCard(unit.card).name,
-      sprite: unit.sprite,
-      type: st.type,
-      attack: st.attack,
-      maxDefense: st.maxDefense,
-      defense: st.defense,
-      bonuses: st.activeEffects.map((a) => {
-        const mods = Object.entries(a.effect.add)
-          .map(([k, v]) => `${v > 0 ? '+' : ''}${v} ${k}`)
-          .join(', ');
-        return `${a.effect.label} (${mods})`;
-      }),
-    };
+    return { uid, name: getCard(unit.card).name, sprite: unit.sprite, type: st.type, attack: st.attack, maxDefense: st.maxDefense, defense: st.defense };
   }
 
-  private rosterHtml(s: GameState, pos: Pos, owner: Player | null, side: string, chosen: number | null): string {
+  /** What can be clicked right now. */
+  private choosing(s: GameState): 'unit' | 'target' | null {
+    const c = s.combat;
+    if (!c || c.stage !== 'attack' || this.animating || this.result) return null;
+    return this.selected === null ? 'unit' : 'target';
+  }
+
+  private tileRowHtml(s: GameState, pos: Pos, owner: Player | null, side: 'enemy' | 'mine'): string {
     const tile = getTile(s, pos)!;
-    const units = tile.units
-      .map((u) => {
-        const st = unitStats(s, pos, u.uid);
-        const pct = st.maxDefense ? Math.round((100 * st.defense) / st.maxDefense) : 0;
-        return `<li data-uid="${u.uid}" class="${chosen === u.uid ? 'fighting' : ''}">
-          <img class="sprite ${side === 'attacker' ? 'mirror' : ''}" src="/assets/cards/${u.sprite}.png" alt="">
-          <span class="cname">${escapeHtml(getCard(u.card).name)}</span>
-          <span class="hp" title="${st.defense}/${st.maxDefense} defense"><i style="width:${pct}%"></i></span>
-        </li>`;
-      })
-      .join('');
-    // the defending tile's fortification: struck once its units are gone (not a fighter)
-    const max = side === 'defender' ? tileStats(s, pos).fortification : 0;
+    const max = side === 'enemy' ? tileStats(s, pos).fortification : 0;
     const fort = max > 0 ? this.fortificationHtml(fortificationLeft(s, pos), max) : '';
-    return `<div class="side ${side}" style="--pc:${owner?.color ?? '#888'}">
-      <h3>${owner ? escapeHtml(owner.name) : 'Neutral'} · ${escapeHtml(getCard(tile.card).name)}</h3>
-      <ul class="roster">${units || '<li class="empty">No units</li>'}</ul>
-      ${fort}
+    const targetable = side === 'enemy' && this.choosing(s) === 'target' && tile.units.length === 0;
+    const card = cardHtml(getCard(tile.card), tile.sprite);
+    const body = targetable
+      ? `<button type="button" class="tile-card target" data-target="tile" title="Attack the tile">${card}</button>`
+      : `<div class="tile-card">${card}</div>`;
+    return `<div class="row tile-row ${side}" style="--pc:${owner?.color ?? '#888'}">
+      ${body}
+      <div class="tile-info"><b>${owner ? escapeHtml(owner.name) : 'Neutral'}</b>${fort}</div>
     </div>`;
+  }
+
+  private unitRowHtml(s: GameState, pos: Pos, side: 'enemy' | 'mine'): string {
+    const c = s.combat;
+    const units = getTile(s, pos)!.units;
+    const mode = this.choosing(s);
+    const attacker = this.selected === null ? null : this.fighterInfo(s, this.header.from, this.selected);
+    const cards = units.map((u) => {
+      const f = this.fighterInfo(s, pos, u.uid);
+      if (side === 'mine') {
+        const spent = !!c?.spent.includes(u.uid);
+        const cls = `${spent ? 'spent' : ''} ${this.selected === u.uid ? 'selected' : ''}`;
+        return mode && !spent ? this.fighterHtml(f, true, cls, `data-unit="${u.uid}"`) : this.fighterHtml(f, true, cls);
+      }
+      if (mode === 'target' && attacker) {
+        const deals = exchangeDamage(attacker, f.type);
+        const takes = exchangeDamage(f, attacker.type);
+        const edge = hasAdvantage(attacker.type, f.type) ? 'good' : hasAdvantage(f.type, attacker.type) ? 'bad' : '';
+        const forecast = `<span class="forecast ${edge}">deal ${deals} · take ${takes}</span>`;
+        return this.fighterHtml(f, false, `target ${edge}`, `data-target="${u.uid}"`, forecast);
+      }
+      return this.fighterHtml(f, false, '');
+    });
+    return `<div class="row units ${side}">${cards.join('') || '<p class="empty">No units</p>'}</div>`;
   }
 
   private fortificationHtml(left: number, max: number): string {
     return `<div class="fortification ${left <= 0 ? 'fallen' : ''}"
-        title="Once the defending units are gone, each attacking unit strikes the fortification once for its attack. Repaired ${FORTIFICATION_REPAIR} per turn.">
+        title="Once the defending units are gone, attacks can hit the tile: each strikes the fortification for its attack. All damage wears off at the end of the turn.">
       <span class="label">Fortification <b class="fort-left">${left}</b>/${max}</span>
       <span class="hp"><i style="width:${Math.round((100 * left) / max)}%"></i></span>
     </div>`;
   }
 
-  /** A fighter on stage: sprite, type + attack, defense left. */
-  private fighterHtml(f: FighterInfo, mirror: boolean): string {
-    return `<div class="fighter" data-uid="${f.uid}">
+  /** A unit card: sprite, type + attack, defense left. A button when `attrs` makes it clickable. */
+  private fighterHtml(f: FighterInfo, mirror: boolean, cls: string, attrs = '', extra = ''): string {
+    const tag = attrs ? 'button' : 'div';
+    return `<${tag} ${attrs ? 'type="button"' : ''} class="fighter ${cls}" data-uid="${f.uid}" ${attrs}
+        title="${escapeHtml(f.name)} · ${ATTACK_LABEL[f.type]} · attack ${f.attack} · defense ${f.defense}/${f.maxDefense}">
       <img class="fi-sprite ${mirror ? 'mirror' : ''}" src="/assets/cards/${f.sprite}.png" alt="${escapeHtml(f.name)}">
-      <img class="fi-atk" src="/assets/icons/${ATTACK_ICON[f.type]}_small.png" alt="${f.type}" title="${ATTACK_LABEL[f.type]} · attack ${f.attack}">
+      <img class="fi-atk" src="/assets/icons/${ATTACK_ICON[f.type]}_small.png" alt="${f.type}">
       <b class="fi-pow">${f.attack}</b>
-      <img class="fi-hpicon" src="/assets/icons/icon_health_small.png" alt="defense" title="Defense left">
+      <img class="fi-hpicon" src="/assets/icons/icon_health_small.png" alt="defense">
       <b class="fi-hp">${f.defense}</b>
       <span class="fi-name">${escapeHtml(f.name)}</span>
-    </div>`;
+      ${extra}
+    </${tag}>`;
   }
 
-  /** Whose input is needed next, if anyone's. */
-  private chooser(s: GameState): PlayerId | null {
-    const c = s.combat;
-    if (!c) return null;
-    if (c.stage === 'occupy') return c.attacker;
-    if (c.attackerUnit === null) return c.attacker;
-    if (c.defenderUnit === null) return c.defender;
-    return null;
-  }
-
-  private controlsHtml(s: GameState, shown: FighterInfo | null): string {
+  private controlsHtml(s: GameState): string {
     if (this.result) return this.resultHtml(s);
     const c = s.combat!;
-    const who = this.chooser(s);
-    if (who === null || this.animating) return '<p class="hint">…</p>';
-    const p = this.player(s, who);
+    if (this.animating) return '<p class="hint">…</p>';
+    const p = this.player(s, c.attacker);
     const name = `<b class="chip" style="--pc:${p.color}">${escapeHtml(p.name)}</b>`;
 
     if (c.stage === 'occupy') {
@@ -192,48 +196,18 @@ export class CombatDialog {
         <button type="button" class="primary" data-act="occupy">Confirm</button>`;
     }
 
-    const attacking = who === c.attacker;
-    const pos = attacking ? c.from : c.to;
-    const units = getTile(s, pos)!.units;
-    const statLine = (f: FighterInfo) =>
-      `${icon(`${ATTACK_ICON[f.type]}2`, `${ATTACK_LABEL[f.type]} · attack`)}${f.attack} ${icon('icon_health2', 'defense')}${f.defense}/${f.maxDefense}`;
-
-    if (attacking || !shown) {
-      return `<p>${name}, choose your fighter. Your opponent sees it and answers.</p>
-        <div class="choice-list">${units
-          .map((u) => {
-            const f = this.fighterInfo(s, pos, u.uid);
-            return `<button type="button" class="choice" data-act="unit" data-uid="${u.uid}">
-              <img class="sprite" src="/assets/cards/${f.sprite}.png" alt="">
-              <span class="cname">${escapeHtml(f.name)}</span>
-              <span class="stats">${statLine(f)}</span>
-            </button>`;
-          })
-          .join('')}</div>
-        <p class="hint">${TRIANGLE}</p>`;
-    }
-
-    // the defender answers the attacker's fighter, knowing what it is
-    const foe = shown;
-    return `<p>${name}, answer ${escapeHtml(foe.name)} (${ATTACK_LABEL[foe.type]}, attack ${foe.attack}, defense ${foe.defense}):</p>
-      <div class="choice-list">${units
-        .map((u) => {
-          const f = this.fighterInfo(s, pos, u.uid);
-          const deals = exchangeDamage(f, foe.type);
-          const takes = exchangeDamage(foe, f.type);
-          const edge = hasAdvantage(f.type, foe.type)
-            ? '<b class="edge good">Advantage</b>'
-            : hasAdvantage(foe.type, f.type)
-              ? '<b class="edge bad">Disadvantage</b>'
-              : '';
-          return `<button type="button" class="choice" data-act="unit" data-uid="${u.uid}">
-            <img class="sprite" src="/assets/cards/${f.sprite}.png" alt="">
-            <span class="cname">${escapeHtml(f.name)} ${edge}</span>
-            <span class="stats">${statLine(f)}</span>
-            <span class="forecast">deals ${deals}, takes ${takes} per exchange</span>
-          </button>`;
-        })
-        .join('')}</div>
+    const noDefenders = getTile(s, c.to)!.units.length === 0;
+    const prompt =
+      this.selected === null
+        ? `${name}, pick a unit to attack with. Each unit attacks once.`
+        : `${name}, pick a target for ${escapeHtml(getCard(getTile(s, c.from)!.units.find((u) => u.uid === this.selected)!.card).name)}${
+            noDefenders ? ': the defenders are gone, so attack the tile.' : '. It strikes back at the same time.'
+          }`;
+    return `<p>${prompt}</p>
+      <div class="battle-buttons">
+        ${this.selected !== null && getTile(s, c.from)!.units.filter((u) => !c.spent.includes(u.uid)).length > 1 ? '<button type="button" data-act="deselect">Pick another unit</button>' : ''}
+        <button type="button" data-act="end">End battle</button>
+      </div>
       <p class="hint">${TRIANGLE}</p>`;
   }
 
@@ -246,18 +220,29 @@ export class CombatDialog {
         : r.result === 'repelled'
           ? 'The attack was repelled.'
           : r.result === 'held'
-            ? `The fortification held. Its damage stays (repaired ${FORTIFICATION_REPAIR} per turn): attack again next turn.`
-            : r.result === 'decided'
-            ? s.outcome
+            ? 'The tile held. Damage lasts until the end of this turn: attack from another tile to finish it.'
+            : s.outcome
               ? 'The game has been decided.'
-              : 'A player is out of the game: the fight is over.'
-            : 'Neither side can hurt the other. The attack is called off.';
+              : 'A player is out of the game: the fight is over.';
     return `<p class="result">${text}</p><button type="button" class="primary" data-act="close">Close</button>`;
   }
 
   private bindControls(s: GameState) {
     const c = s.combat;
-    const who = this.chooser(s);
+    this.root.querySelectorAll<HTMLButtonElement>('[data-unit]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.selected = Number(b.dataset.unit);
+        this.render();
+      }),
+    );
+    this.root.querySelectorAll<HTMLButtonElement>('[data-target]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const t = b.dataset.target!;
+        const unit = this.selected!;
+        this.selected = null;
+        await this.host.dispatch({ type: 'strike', player: c!.attacker, unit, target: t === 'tile' ? null : Number(t) });
+      }),
+    );
     this.root.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) =>
       b.addEventListener('click', async () => {
         switch (b.dataset.act) {
@@ -266,8 +251,12 @@ export class CombatDialog {
             this.root.hidden = true;
             this.host.onClosed();
             return;
-          case 'unit':
-            await this.host.dispatch({ type: 'pickUnit', player: who!, unit: Number(b.dataset.uid) });
+          case 'deselect':
+            this.selected = null;
+            this.render();
+            return;
+          case 'end':
+            await this.host.dispatch({ type: 'endBattle', player: c!.attacker });
             return;
           case 'occupy': {
             const units = [...this.root.querySelectorAll<HTMLInputElement>('.occupy-list input:checked')].map((i) =>
@@ -286,11 +275,11 @@ export class CombatDialog {
 
   /**
    * Animate combat events. `before` is the state the action was applied to (so units that
-   * die during this batch can still be drawn); `after` is the resulting state.
+   * die during this batch can still be drawn).
    */
   async play(events: GameEvent[], before: GameState): Promise<void> {
     const combatEvents = events.filter((e) =>
-      ['combatStarted', 'fightersChosen', 'exchange', 'unitDied', 'siege', 'fortificationFell', 'captured', 'occupied', 'combatEnded'].includes(e.type),
+      ['combatStarted', 'exchange', 'unitDied', 'siege', 'fortificationFell', 'captured', 'occupied', 'combatEnded'].includes(e.type),
     );
     if (combatEvents.length === 0) return;
     this.animating = true;
@@ -299,64 +288,40 @@ export class CombatDialog {
     const view = first.type === 'combatStarted' && !before.combat ? { ...before, combat: syntheticCombat(first) } : before;
     this.render(view);
 
-    const info = new Map<number, FighterInfo>();
-    const remember = (pos: Pos, uid: number) => {
-      if (!info.has(uid)) info.set(uid, this.fighterInfo(before, pos, uid));
-      return info.get(uid)!;
-    };
-    let pair: [number, number] | null = null;
-
     for (const e of combatEvents) {
       switch (e.type) {
-        case 'fightersChosen': {
-          const a = remember(this.header.from, e.attackerUnit);
-          const d = remember(this.header.to, e.defenderUnit);
-          pair = [a.uid, d.uid];
-          this.setFighters(a, d);
-          await sleep(500);
+        case 'combatStarted':
+          if (!reducedMotion()) await this.standoff(before, e.from, e.to);
           break;
-        }
-        case 'exchange': {
-          const a = remember(this.header.from, e.attackerUnit);
-          const d = remember(this.header.to, e.defenderUnit);
-          if (!pair || pair[0] !== a.uid || pair[1] !== d.uid) {
-            this.setFighters(a, d);
-            pair = [a.uid, d.uid];
-          }
-          await this.animateExchange(e, a, d);
-          a.defense = e.attackerDefense;
-          d.defense = e.defenderDefense;
+        case 'exchange':
+          await this.animateExchange(e);
           break;
-        }
-        case 'unitDied': {
+        case 'unitDied':
           await this.animateDeath(e.uid);
-          this.root.querySelector(`.roster li[data-uid="${e.uid}"]`)?.classList.add('dead');
-          pair = null;
           break;
-        }
         case 'siege': {
-          // clear the stage: no fighters, just the attackers striking the fortification
-          this.root.querySelectorAll('.fighter-slot').forEach((el) => (el.innerHTML = ''));
+          const a = this.card('mine', e.strikes[0]!.uid);
+          const tile = this.root.querySelector<HTMLElement>('.tile-row.enemy .tile-card');
+          if (a && tile) await this.lunge(a, tile);
           playSound('swords', 0.6);
-          const old = this.root.querySelector<HTMLElement>('.side.defender .fortification');
+          a?.classList.add('spent');
+          const old = this.root.querySelector<HTMLElement>('.tile-row.enemy .fortification');
           if (old) old.outerHTML = this.fortificationHtml(e.left, e.max);
-          const fort = this.root.querySelector<HTMLElement>('.side.defender .fortification');
-          if (fort) this.floatText(fort, `-${e.damage}`, 'damage');
-          this.flash(`Fortification -${e.damage}`);
-          await sleep(900);
-          this.root.querySelector('.stage-flash')?.remove();
+          if (tile) {
+            tile.classList.add('hurt');
+            this.floatText(tile, e.damage > 0 ? `-${e.damage}` : 'No damage', e.damage > 0 ? 'damage' : 'blocked');
+          }
+          await sleep(800);
+          tile?.classList.remove('hurt');
           break;
         }
         case 'fortificationFell':
-          this.root.querySelector('.side.defender .fortification')?.classList.add('fallen');
-          this.flash('The fortification fell!');
-          await sleep(700);
-          this.root.querySelector('.stage-flash')?.remove();
+          this.root.querySelector('.tile-row.enemy .fortification')?.classList.add('fallen');
+          await this.flash('The fortification fell!');
           break;
         case 'captured':
-          this.flash('Captured!');
           playSound('letter');
-          await sleep(700);
+          await this.flash('Captured!');
           break;
         case 'combatEnded':
           this.result = e;
@@ -366,45 +331,81 @@ export class CombatDialog {
     this.animating = false;
   }
 
-  private setFighters(a: FighterInfo, d: FighterInfo) {
-    const left = this.root.querySelector('.fighter-slot.left');
-    const right = this.root.querySelector('.fighter-slot.right');
-    // the attacker may already be waiting on stage: only slide in who is new
-    if (left && left.querySelector('.fighter')?.getAttribute('data-uid') !== String(a.uid)) {
-      left.innerHTML = this.fighterHtml(a, true);
-      left.firstElementChild?.classList.add('enter-left');
-    }
-    if (right) {
-      right.innerHTML = this.fighterHtml(d, false);
-      right.firstElementChild?.classList.add('enter-right');
-    }
+  private card(side: 'mine' | 'enemy', uid: number): HTMLElement | null {
+    return this.root.querySelector<HTMLElement>(`.units.${side} .fighter[data-uid="${uid}"]`);
   }
 
-  private async animateExchange(e: Extract<GameEvent, { type: 'exchange' }>, a: FighterInfo, d: FighterInfo) {
-    const left = this.root.querySelector<HTMLElement>('.fighter-slot.left');
-    const right = this.root.querySelector<HTMLElement>('.fighter-slot.right');
-    if (!left || !right) return;
-    if (!left.querySelector('.fighter')) left.innerHTML = this.fighterHtml(a, true);
-    if (!right.querySelector('.fighter')) right.innerHTML = this.fighterHtml(d, false);
+  /** XNA StartFightAnimation: both armies slide past each other over scrolling backgrounds. */
+  private async standoff(s: GameState, from: Pos, to: Pos) {
+    const field = this.root.querySelector<HTMLElement>('.field');
+    if (!field) return;
+    const sprites = (pos: Pos, mirror: boolean) =>
+      getTile(s, pos)!
+        .units.map((u) => `<img class="${mirror ? 'mirror' : ''}" src="/assets/cards/${u.sprite}.png" alt="">`)
+        .join('');
+    const el = document.createElement('div');
+    el.className = 'standoff';
+    el.innerHTML = `
+      <div class="half enemy"><div class="army">${sprites(to, false)}</div></div>
+      <div class="half mine"><div class="army">${sprites(from, true)}</div></div>`;
+    field.appendChild(el);
+
+    const ms = 2200;
+    const width = el.clientWidth;
+    // ease out, then back in (XNA EaseOutIn sine): fast in, a beat face to face, fast out
+    const glide = (army: HTMLElement, rightward: boolean) => {
+      const w = army.offsetWidth;
+      const [start, end] = rightward ? [-w, width] : [width, -w];
+      const mid = (width - w) / 2;
+      return army.animate(
+        [
+          { transform: `translateX(${start}px)`, easing: 'cubic-bezier(0.61, 1, 0.88, 1)' },
+          { transform: `translateX(${mid}px)`, offset: 0.5, easing: 'cubic-bezier(0.12, 0, 0.39, 0)' },
+          { transform: `translateX(${end}px)` },
+        ],
+        { duration: ms, fill: 'forwards' },
+      ).finished;
+    };
+    const [enemy, mine] = [...el.querySelectorAll<HTMLElement>('.army')];
+    setTimeout(() => playSound('swords', 0.5), ms / 2);
+    await Promise.all([enemy ? glide(enemy, false) : null, mine ? glide(mine, true) : null]);
+    await el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished;
+    el.remove();
+  }
+
+  /** Move `card` toward `target` and back (an attack). */
+  private async lunge(card: HTMLElement, target: HTMLElement) {
+    const a = card.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    const dx = (b.left + b.width / 2 - (a.left + a.width / 2)) * 0.6;
+    const dy = (b.top + b.height / 2 - (a.top + a.height / 2)) * 0.6;
+    card.style.zIndex = '2';
+    await card.animate(
+      [{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px)`, offset: 0.6 }, { transform: 'none' }],
+      { duration: 420, easing: 'ease-in' },
+    ).finished;
+    card.style.zIndex = '';
+  }
+
+  private async animateExchange(e: Extract<GameEvent, { type: 'exchange' }>) {
+    const a = this.card('mine', e.attackerUnit);
+    const d = this.card('enemy', e.defenderUnit);
+    if (!a || !d) return;
+    void this.lunge(a, d);
     await sleep(250);
-
-    // clash in the middle (XNA ClashEffect + swords sound)
+    // clash between the two (XNA ClashEffect + swords sound)
     playSound('swords', 0.5);
-    await this.sheet(this.root.querySelector('.fx-layer')!, 'effects/clash.png', 2, 2, 3, 130, 128, 'center');
-
-    const hits: Promise<void>[] = [];
-    hits.push(this.hit(right, e.attackerType, e.attackerAdvantage, e.damageToDefender, e.defenderDefense));
-    hits.push(this.hit(left, e.defenderType, e.defenderAdvantage, e.damageToAttacker, e.attackerDefense));
-    await Promise.all(hits);
-    this.updateRosterHp(a.uid, e.attackerDefense, a.maxDefense);
-    this.updateRosterHp(d.uid, e.defenderDefense, d.maxDefense);
-    await sleep(400);
+    await this.sheet(d, 'effects/clash.png', 2, 2, 3, 130, 128, 'center');
+    a.classList.add('spent');
+    await Promise.all([
+      this.hit(d, e.attackerType, e.attackerAdvantage, e.damageToDefender, e.defenderDefense),
+      this.hit(a, e.defenderType, e.defenderAdvantage, e.damageToAttacker, e.attackerDefense),
+    ]);
+    await sleep(300);
   }
 
-  /** Play an `attack`-type hit landing on the fighter in `slot`. */
-  private async hit(slot: HTMLElement, attack: AttackType, advantage: boolean, damage: number, newDefense: number) {
-    const fighter = slot.querySelector<HTMLElement>('.fighter');
-    if (!fighter) return;
+  /** Play an `attack`-type hit landing on `fighter`. */
+  private async hit(fighter: HTMLElement, attack: AttackType, advantage: boolean, damage: number, newDefense: number) {
     if (damage <= 0) {
       this.floatText(fighter, 'No damage', 'blocked');
       return;
@@ -443,18 +444,15 @@ export class CombatDialog {
     setTimeout(() => el.remove(), 1100);
   }
 
-  private flash(text: string) {
-    const stage = this.root.querySelector('.stage');
-    if (!stage) return;
+  private async flash(text: string) {
+    const field = this.root.querySelector('.field');
+    if (!field) return;
     const el = document.createElement('div');
     el.className = 'stage-flash';
     el.textContent = text;
-    stage.appendChild(el);
-  }
-
-  private updateRosterHp(uid: number, health: number, max: number) {
-    const bar = this.root.querySelector<HTMLElement>(`.roster li[data-uid="${uid}"] .hp i`);
-    if (bar) bar.style.width = `${max ? Math.round((100 * health) / max) : 0}%`;
+    field.appendChild(el);
+    await sleep(800);
+    el.remove();
   }
 
   /**
@@ -488,16 +486,7 @@ export class CombatDialog {
 }
 
 function syntheticCombat(e: Extract<GameEvent, { type: 'combatStarted' }>) {
-  return {
-    attacker: e.attacker,
-    defender: e.defender,
-    from: e.from,
-    to: e.to,
-    stage: 'pickUnits' as const,
-    exchanges: 0,
-    attackerUnit: null,
-    defenderUnit: null,
-  };
+  return { attacker: e.attacker, defender: e.defender, from: e.from, to: e.to, stage: 'attack' as const, spent: [] };
 }
 
-const TRIANGLE = `Ranged beats melee, melee beats stealth, stealth beats ranged: the winning type deals +${ADVANTAGE_BONUS} damage.`;
+const TRIANGLE = `${icon('icon_ranged2', 'Ranged')} beats ${icon('icon_melee2', 'Melee')} beats ${icon('icon_stealth2', 'Stealth')} beats ${icon('icon_ranged2', 'Ranged')}: the winning type deals +${ADVANTAGE_BONUS} damage.`;

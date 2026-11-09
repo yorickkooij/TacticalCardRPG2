@@ -29,9 +29,9 @@ export const DEFAULT_MOVEMENT = 2;
 
 /**
  * Minimum movement cost of a step. XNA's A* treated cost ≤ 0 as a wall, which made
- * Fields + Road impassable by accident; now such tiles just cost the minimum.
+ * Fields + Road impassable by accident; now a Road can make a step free.
  */
-export const MIN_STEP_COST = 1;
+export const MIN_STEP_COST = 0;
 
 /** Free cards every player draws at the start of their first turn (round 1). */
 export const OPENING_DRAW = 3;

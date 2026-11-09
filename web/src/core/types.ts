@@ -107,6 +107,11 @@ export interface CardDef {
    * Without it, units can only be recruited in a settlement.
    */
   recruitOn?: string[];
+  /**
+   * Tiles only: played onto your own tile of this card, replacing it. Units and buildings
+   * stay, and the replaced card goes back to your hand (Village → City).
+   */
+  upgrades?: string;
   /** This card can only be placed if the condition holds for the target tile. */
   placeRequires?: Condition;
   /**
@@ -153,12 +158,11 @@ export interface TurnState {
   attackedFrom: string[];
 }
 
-export type CombatStage = 'pickUnits' | 'occupy';
+export type CombatStage = 'attack' | 'occupy';
 
 /**
- * An ongoing fight between two adjacent tiles. While it exists, only combat actions are
- * allowed. The attacker picks a fighter first, in the open; the defender then answers.
- * Forced choices (a lone unit) are made automatically.
+ * An ongoing battle between two adjacent tiles: one round in which each attacking unit may
+ * attack once. While it exists, only combat actions are allowed.
  */
 export interface CombatState {
   attacker: PlayerId;
@@ -167,10 +171,8 @@ export interface CombatState {
   from: Pos;
   to: Pos;
   stage: CombatStage;
-  /** Exchanges resolved so far. */
-  exchanges: number;
-  attackerUnit: number | null;
-  defenderUnit: number | null;
+  /** Attacking units that have used their attack. */
+  spent: number[];
 }
 
 export interface UnitInstance {
