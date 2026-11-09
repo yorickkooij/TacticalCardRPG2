@@ -40,8 +40,9 @@ second human. In order of effort:
 2. **Scripted reinforcements** (moderate): an idle enemy that gets set units placed at set
    rounds ("round 4: 2 Knights appear at the keep"). This would make defence scenarios
    possible without an AI. Not built.
-3. **AI opponent** (milestone 7 in PORT_PLAN.md): needed for the final battle to feel like a
-   battle. Once it exists, drop `idle` from scenario 18. Not built.
+3. **AI opponent** (built: `Scenario.ai`, core/ai.ts): `{ 2: 'random' }` plays any legal
+   action, `{ 2: 'greedy' }` the best-scoring one. The act-ending scenarios use it: 10 random,
+   14 and 18 greedy. The AI draws from the same scenario deck as you.
 
 The idle enemy needs `deckEmpty` scoped to the human (`players: [1]`). Otherwise an enemy
 with no deck loses on its first turn.
@@ -83,11 +84,11 @@ New cards are in **bold**. "Enemy" says what the opponent needs (see the open qu
 | 7 | Arrows from the Ridge | **Archer** | Ranged beats melee: the bandits are all Knights; walls fall only once the defenders are gone | Eliminate (12 rounds) | idle |
 | 8 | Knives in the Dark | **Assassin** | Stealth beats ranged; the triangle is complete; ally bonuses (Knight+Archer etc.) | Eliminate an archer wood and a mixed camp (14 rounds) | idle |
 | 9 | The Bandit Keep | **Castle** | Fortifications, sieges, permanent damage: the keep (6 walls, heals 2) takes several turns and several sides | Hold the keep for 2 turns, or eliminate (18 rounds) | idle |
-| 10 | Clearing the Roads *(exam)* | none | Everything so far, with a shuffled deck | Eliminate four camps (16 rounds, deck must last) | idle |
+| 10 | Clearing the Roads *(exam)* | none | Everything so far, with a shuffled deck | Eliminate four camps (16 rounds, deck must last) | random AI |
 
 Scenario 10 was going to be a defence ("Holding the Pass"), but that needs an enemy that
-attacks. It moves to whenever scripted reinforcements or the AI exist; until then the exam is
-an all-out offensive.
+attacks. The exam is an all-out offensive, but the bandits are now a random AI, so they
+strike back (a defence scenario can come later).
 
 ### Act III: The Cursed Wood (abilities and monsters)
 
@@ -96,7 +97,7 @@ an all-out offensive.
 | 11 | Sickness in Millbrook | **Plague Doctor**, **Church** | Healing and regen: few soldiers, a small garrison; heal between fights instead of replacing the dead | Eliminate (16 rounds) | idle |
 | 12 | The Witch of the Fen | **Witch** (joins you) | Hits-all attacks: one curse clears a tile of cursed Townsfolk; neutral tiles (the fen's Lakes) are taken by attacking them | Eliminate (14 rounds) | idle |
 | 13 | Howls in the Forest | **Werewolf** (enemy only) | Terrain bonuses: werewolves are +1 in a Forest, enough to kill a Witch or Knight; take the ones in the open first | Eliminate (16 rounds) | idle |
-| 14 | The Count of Red Peak | **Vampire** (enemy only) | The Vampire fully heals at the end of every turn, so it must die in one; melee beats stealth; the keep is on Mountains, so Roads matter | Kill the Count (enemy `unitDefeated: Vampire`), 18 rounds | idle |
+| 14 | The Count of Red Peak | **Vampire** (enemy only) | The Vampire fully heals at the end of every turn, so it must die in one; melee beats stealth; the keep is on Mountains, so Roads matter | Kill the Count (enemy `unitDefeated: Vampire`), 18 rounds | greedy AI |
 
 The Witch was going to be an enemy in 13, but an idle Witch never attacks, so her curse
 would never show. She joins you in 12 instead and the werewolves move to 13. With the Count
@@ -113,7 +114,7 @@ turn, anyone's.
 | 15 | The King's Road | **King** (+ Werewolves join) | Auras (+1 attack to others); a unit you must protect (`unitDefeated: King` loses). The King starts cut off behind a line of usurper outposts | Get the King to the capital (`units` with `at`), 16 rounds | idle |
 | 16 | A Court in Exile | **Queen**, **City**, **School** | Upgrading a Village to a City; unit and building slots; the Queen's defence aura | 5 of your units in a City, 12 rounds | none |
 | 17 | The Fool's Errand | **Jester** | Royal AP engine. King on the board from the start, Queen in the deck (the Jester rule) | Harvest 10 AP in one turn, 10 rounds | none |
-| 18 | The Last Battle *(exam)* | none | Everything. 9×7 board, two full armies preset, both sides with a King, Queen and City (walls 8) | Kill the usurper's King (or take every tile); lose if yours dies, 24 rounds | idle for now, AI later |
+| 18 | The Last Battle *(exam)* | none | Everything. 9×7 board, two full armies preset, both sides with a King, Queen and City (walls 8) | Kill the usurper's King (or take every tile); lose if yours dies, 24 rounds | greedy AI |
 
 In 15 the enemy is idle, not scripted: the King's danger is in his own attacks, since an
 enemy only strikes back. The finale gives the **Vampire** to you as a reluctant ally, and

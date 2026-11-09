@@ -9,6 +9,7 @@
  * --art, so all art pixels stay visible and crisp.
  *
  *   box_wood.png   48×48, 16px slices  → wooden window (Settings.standardUIBox)
+ *   box_wood_thin  24×24, 8px slices   → the same window at half thickness (phones)
  *   tooltip.png    48×48, 16px slices  → cream paper (tooltips)
  *   box_text.png   48×48, 16px slices  → wooden frame around a white field (search bar)
  *   button_*.png   64×32, 6px slices   → buttons_wood.png split into normal/hover/pressed
@@ -27,7 +28,13 @@
   --leaf-light: #629d59;
   --paper: #e2e4d6;
   --ink: #2a2016;
+  /* wooden window frame: --frame is the size the art is drawn at, --frame-space the room the
+     panel reserves for it (smaller lets content overlap the frame's inner shadow) */
   --frame: calc(16 * var(--u));
+  --frame-img: url(/assets/ui/box_wood.png);
+  --frame-slice: 16;
+  --frame-space: var(--frame);
+  --paper: calc(16 * var(--u)); /* paper frame (tooltips); only one thickness exists */
 }
 
 .frame-wood,
@@ -147,8 +154,8 @@ button.selected {
 .combat-dialog,
 .board-frame {
   border-style: solid;
-  border-width: var(--frame);
-  border-image: url(/assets/ui/box_wood.png) 16 fill / var(--frame) repeat;
+  border-width: var(--frame-space);
+  border-image: var(--frame-img) var(--frame-slice) fill / var(--frame) repeat;
   image-rendering: pixelated;
   background: none;
 }
@@ -158,8 +165,8 @@ button.selected {
 .toast,
 .log {
   border-style: solid;
-  border-width: var(--frame);
-  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--frame) repeat;
+  border-width: var(--paper);
+  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--paper) repeat;
   image-rendering: pixelated;
   background: none;
   color: var(--ink);

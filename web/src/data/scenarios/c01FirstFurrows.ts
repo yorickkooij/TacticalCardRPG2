@@ -9,6 +9,9 @@ export const c01FirstFurrows: Scenario = {
   id: 'c01-first-furrows',
   name: 'First Furrows',
   description: 'The settlers are hungry. Plough Fields, put Farmers to work, and harvest 4 food in one turn.',
+  story:
+    "The reeve's cart creaks to a halt in an empty valley. A single Village stands by the river, its granary bare.\n\n" +
+    'Winter is three moons off. Turn the soil, set the settlers to work, and fill the stores before the frost.',
   width: 3,
   height: 3,
   playerNames: ['You'],

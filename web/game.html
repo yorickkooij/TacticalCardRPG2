@@ -16,7 +16,7 @@
       <!-- XNA PlayerInfoTab: wooden tabs hanging from the top edge; always expanded, the active player in colour -->
       <nav id="players" class="tabs" aria-label="Players"></nav>
 
-      <main id="board" class="field">
+      <main id="board" class="board-panel">
         <div id="board-frame" class="board-frame">
           <div id="banner" class="banner" aria-live="polite"></div>
           <div id="toast" class="toast" role="status" hidden>
@@ -39,6 +39,13 @@
           <h2 id="hand-title" class="hand-title">Hand</h2>
           <div id="hand" class="hand-cards"></div>
         </div>
+        <!-- always visible: under the hand on wide screens, pinned to the bottom on phones -->
+        <div class="turn-actions">
+          <button id="end-phase" type="button" class="primary" title="Space">End phase</button>
+          <button id="toggle-info" type="button" class="cog" title="Show turn info, goals and log" aria-pressed="false">
+            <img class="icon" src="/assets/icons/icon_settings.png" alt="Turn info" />
+          </button>
+        </div>
       </section>
 
       <!-- XNA InfoWindow: full-height column on the right -->
@@ -46,13 +53,13 @@
         <header class="side-head">
           <h1>Tactical Card RPG</h1>
           <div class="actions">
-            <button id="open-scenarios" type="button">Scenarios</button>
+            <a class="gallery-link" href="/" title="Pick a scenario">Scenarios</a>
             <button id="new-game" type="button" title="Restart this scenario">Restart</button>
             <a class="gallery-link" href="/gallery.html" title="Card gallery">Cards</a>
           </div>
         </header>
         <section class="panel-section turn-panel">
-          <div class="turn-head bar-under">
+          <div class="turn-head">
             <h2 id="turn-title">Turn</h2>
             <ol class="phases" aria-label="Phases">
               <li data-phase="harvest">Harvest</li>
@@ -62,7 +69,6 @@
           </div>
           <p id="phase-help" class="hint"></p>
           <p id="status" class="status">Pick a card, then click the board. Right-click or Esc to cancel.</p>
-          <button id="end-phase" type="button" class="primary" title="Space">End phase</button>
           <p id="harvest-preview" class="hint"></p>
           <div id="goals" class="goals" aria-label="Objectives"></div>
         </section>
@@ -85,6 +91,13 @@
         <button id="pass-start" type="button" class="primary">Start turn</button>
       </div>
     </div>
+    <div id="story" class="pass gameover" hidden>
+      <div class="pass-card" role="dialog" aria-modal="true" aria-labelledby="story-title">
+        <h2 id="story-title" class="chip"></h2>
+        <p id="story-text" class="story-text"></p>
+        <button id="story-start" type="button" class="primary">Begin</button>
+      </div>
+    </div>
     <div id="gameover" class="pass gameover" hidden>
       <div class="pass-card">
         <p class="hint">Game over</p>
@@ -96,13 +109,6 @@
           <button id="gameover-new" type="button">Retry</button>
           <button id="gameover-view" type="button">View the board</button>
         </div>
-      </div>
-    </div>
-    <div id="scenarios" class="pass scenarios" hidden>
-      <div class="pass-card">
-        <h2>Scenarios</h2>
-        <ol id="scenario-list" class="scenario-list"></ol>
-        <button id="scenarios-close" type="button">Close</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

@@ -3,7 +3,8 @@ import type { Scenario } from '../../core/types';
 /**
  * Campaign 10 (Act II exam). Nothing new: every bandit camp left in the valley, a shuffled
  * deck, and a time limit. Camps mix all three fighting types, one sits on Mountains
- * (walls 2, costly to reach) and the chief's hall has a Castle.
+ * (walls 2, costly to reach) and the chief's hall has a Castle. The bandits are played by the
+ * random computer (`ai`): they attack and recruit, but without a plan.
  *
  * Map:
  *   . . . A . . .
@@ -19,7 +20,7 @@ export const c10ClearingTheRoads: Scenario = {
   width: 7,
   height: 5,
   playerNames: ['You', 'Bandits'],
-  idle: [2],
+  ai: { 2: 'random' },
   startingResources: { food: 6, wood: 6, metal: 4, ap: 0 },
   deck: { Knight: 3, Archer: 3, Assassin: 3, Castle: 1, Fields: 4, Road: 3, Forest: 2, Inn: 1 },
   startingHand: [],

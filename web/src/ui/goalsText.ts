@@ -1,6 +1,6 @@
 import { getCard, getTile, winProgress } from '../core';
 import type { GameState, LoseCondition, LossReason, Outcome, PlayerId, WinCondition } from '../core';
-import { RESOURCE_NAME, escapeHtml } from './text';
+import { RESOURCE_NAME, escapeHtml, possessive } from './text';
 
 // Human-readable win/lose conditions, progress and outcomes.
 
@@ -105,7 +105,7 @@ export function lossText(state: GameState, player: PlayerId, reason: LossReason)
     case 'turnLimit':
       return `${name} ran out of time (round ${c.rounds} is over).`;
     case 'unitDefeated':
-      return `${name}'s ${cardName(c.card)} was defeated.`;
+      return `${possessive(name)} ${cardName(c.card)} was defeated.`;
   }
 }
 

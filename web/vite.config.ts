@@ -5,8 +5,9 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: resolve(import.meta.dirname, 'index.html'),
+        game: resolve(import.meta.dirname, 'game.html'),
         gallery: resolve(import.meta.dirname, 'gallery.html'),
+        scenarios: resolve(import.meta.dirname, 'index.html'),
       },
     },
   },

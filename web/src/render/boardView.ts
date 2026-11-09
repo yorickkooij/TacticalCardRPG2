@@ -248,13 +248,12 @@ export class BoardView {
     return g;
   }
 
-  /** Top corners: travel cost (your tiles, in the move phase) and fortification (whenever the tile has any). */
+  /** Top corners: travel cost and fortification, always (when the tile has them). */
   private statBadges(s: GameState, pos: Pos): Container {
     const c = new Container();
     const tile = getTile(s, pos)!;
     const stats = tileStats(s, pos);
-    const { phase, activePlayer } = this.options;
-    if (phase === 'move' && tile.owner === activePlayer && stats.travelCost !== null) {
+    if (stats.travelCost !== null) {
       const cheaper = stats.travelCost < (getCard(tile.card).travelCost ?? 1); // a Road helps
       const b = this.badge('icon_move_small', `${stats.travelCost}`, cheaper ? GOOD : PLAIN);
       b.position.set(-3, -5);

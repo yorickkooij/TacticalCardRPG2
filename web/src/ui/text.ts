@@ -47,14 +47,17 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 }
 
-export const icon = (name: string, alt: string) =>
+/** "Name's", except the player named "You" gets "Your". */
+export const possessive = (name: string) => (name === 'You' ? 'Your' : `${name}'s`);
+
+export const icon =(name: string, alt: string) =>
   `<img class="icon" src="/assets/icons/${name}.png" alt="${alt}" title="${alt}">`;
 
 export const RESOURCE_NAME: Record<Resource, string> = {
   food: 'Food',
   wood: 'Wood',
   metal: 'Metal',
-  ap: 'Action points',
+  ap: 'Actions',
 };
 
 /** One-line explanations for tooltips. */
@@ -62,5 +65,5 @@ export const RESOURCE_HINT: Record<Resource, string> = {
   food: 'Food: pays for units.',
   wood: 'Wood: pays for buildings and some units.',
   metal: 'Metal: pays for elite units and the Castle.',
-  ap: `Action points: spent on moving units. Reset to the base amount each turn, plus what your tiles produce.`,
+  ap: `Actions: spent on moving units. Reset to the base amount each turn, plus what your tiles produce.`,
 };

@@ -7,7 +7,8 @@ import type { Scenario } from '../../core/types';
  * it does nothing: it has to die within one of your turns. Melee beats stealth: a Knight
  * deals 3 × 2 = 6 and kills it in one blow (and dies to its 7 back). The keep is reached
  * over Mountains (travel 3, no room for units without a Road), so Roads matter.
- * The Count dying ends the game (the enemy's `unitDefeated: Vampire`).
+ * The Count dying ends the game (the enemy's `unitDefeated: Vampire`). He is played by the
+ * greedy computer (`ai`): his thralls and wolves strike out, and he guards himself.
  *
  * Map (^ = neutral Mountains, Th = thralls, Townsfolk + Assassin):
  *   . . . . W(Forest) . .
@@ -23,7 +24,7 @@ export const c14TheCountOfRedPeak: Scenario = {
   width: 7,
   height: 5,
   playerNames: ['You', 'The Count'],
-  idle: [2],
+  ai: { 2: 'greedy' },
   startingResources: { food: 6, wood: 6, metal: 6, ap: 0 },
   deck: { Knight: 1, Archer: 1, Assassin: 1, Witch: 1, PlagueDoctor: 1, Fields: 2, Road: 2, Forest: 1, Church: 1 },
   deckTop: ['Knight', 'Road', 'Fields'],

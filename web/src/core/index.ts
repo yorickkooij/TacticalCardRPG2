@@ -1,5 +1,6 @@
 export * from './types';
 export * from './actions';
+export * from './ai';
 export * from './goals';
 export * from './harvest';
 export * from './movement';

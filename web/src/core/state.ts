@@ -6,7 +6,7 @@ import { forcePlace } from './placement';
 import { createRng, shuffle } from './rng';
 import { STARTING_HAND } from './rules';
 import { DEFAULT_GOALS } from './goals';
-import type { CardInstance, GameState, Goals, Player, PlayerId, PresetTile, Resources, Scenario, SetupState } from './types';
+import type { AiKind, CardInstance, GameState, Goals, Player, PlayerId, PresetTile, Resources, Scenario, SetupState } from './types';
 import { isTileKind } from './types';
 
 export const PLAYER_COLORS = ['#c83a22', '#2794a3', '#6d9e41', '#d9a521'] as const;
@@ -29,6 +29,8 @@ export interface NewGameOptions {
   deckTop?: string[];
   /** Players held by the game (see Scenario.idle). */
   idle?: PlayerId[];
+  /** Players played by the computer. */
+  ai?: Partial<Record<PlayerId, AiKind>>;
   startingHand?: string[];
   /** Tiles already on the board. */
   tiles?: PresetTile[];
@@ -50,6 +52,7 @@ export function createGame(options: NewGameOptions = {}): GameState {
   if (names.length < 1 || names.length > PLAYER_COLORS.length)
     throw new Error(`Supports 1-${PLAYER_COLORS.length} players`);
   const idle = new Set(options.idle ?? []);
+  const ai = options.ai ?? {};
   // the first player always starts, and someone has to be playing
   if (idle.has(1)) throw new Error('Player 1 cannot be idle');
 
@@ -76,6 +79,7 @@ export function createGame(options: NewGameOptions = {}): GameState {
       // The founding card is dealt into every hand and played from there like any other card.
       hand: instances([...(options.startingHand ?? STARTING_HAND), ...(setup ? [setup.card] : [])]),
       ...(idle.has(i + 1) ? { idle: true } : {}),
+      ...(ai[i + 1] ? { ai: ai[i + 1] } : {}),
     };
   });
 
@@ -129,6 +133,7 @@ export function createScenarioGame(scenario: Scenario, options: { seed?: number 
     ...(scenario.deck ? { deck: expandDeck(scenario.deck) } : {}),
     ...(scenario.deckTop ? { deckTop: scenario.deckTop } : {}),
     ...(scenario.idle ? { idle: scenario.idle } : {}),
+    ...(scenario.ai ? { ai: scenario.ai } : {}),
     ...(scenario.startingHand ? { startingHand: scenario.startingHand } : {}),
     ...(scenario.tiles ? { tiles: scenario.tiles } : {}),
     goals: scenario.goals ?? DEFAULT_GOALS,

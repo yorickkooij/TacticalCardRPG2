@@ -6,8 +6,7 @@ import type { Scenario } from '../../core/types';
  * Win: the usurper's King dies (his `unitDefeated: King`) or every usurper tile is taken.
  * Lose: your King dies, your deck runs out, or round 24 ends.
  *
- * The usurper is idle for now (he only defends), so this is a grand assault. Once the AI
- * opponent exists, drop `idle` and it becomes a real battle.
+ * The usurper is played by the greedy computer (`ai`), so his army fights back and marches on you.
  *
  * His King sits in a City with Castle and Church (walls 8, heals 4) beside his Queen: 9
  * defense +2 = 11. Two Archer shots kill him (4 × 2 = 8 each, more with allies and your
@@ -30,7 +29,7 @@ export const c18TheLastBattle: Scenario = {
   width: 9,
   height: 7,
   playerNames: ['You', 'The Usurper'],
-  idle: [2],
+  ai: { 2: 'greedy' },
   startingResources: { food: 10, wood: 10, metal: 10, ap: 0 },
   deck: {
     Knight: 2, Archer: 2, Assassin: 2, Witch: 1, Werewolf: 1, PlagueDoctor: 1, Vampire: 1, Townsfolk: 1,

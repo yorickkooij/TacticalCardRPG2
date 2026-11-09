@@ -24,7 +24,7 @@ import { RESOURCE_ICON } from '../render/assets';
 import { cardHtml } from './cardHtml';
 import { cardTooltipHtml } from './cardTooltip';
 import { goalsHtml, outcomeText } from './goalsText';
-import { REASON_TEXT, RESOURCE_HINT, RESOURCE_NAME, escapeHtml, icon } from './text';
+import { REASON_TEXT, RESOURCE_HINT, RESOURCE_NAME, escapeHtml, icon, possessive } from './text';
 
 /** A cost: its non-zero resources, or "free" when there are none. */
 function costHtml(cost: Partial<Resources> | undefined): string {
@@ -115,7 +115,7 @@ export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boole
   }
   els.title.innerHTML = setup
     ? `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(p.name)} founds <span class="hint">· setup</span>`
-    : `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(p.name)}'s turn <span class="hint">· round ${round}</span>`;
+    : `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(possessive(p.name))} turn <span class="hint">· round ${round}</span>`;
   els.phases.querySelectorAll<HTMLElement>('li').forEach((li) => {
     const ph = li.dataset.phase;
     li.classList.toggle('current', ph === phase);

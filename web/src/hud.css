@@ -1,36 +1,50 @@
 /*
- * Game screen layout, after the XNA CardsUI / PlayerInfoTab / InfoWindow arrangement:
+ * Game screen layout, after the XNA CardsUI / PlayerInfoTab / InfoWindow arrangement.
  *
- *   ┌ player tabs (hanging) ─────────┬ info column ┐
- *   │                                │ title/menu  │
- *   │            board               │ turn        │
- *   │                                │ tile/card   │
- *   ├ deck ┬ hand ───────────────────┤ log         │
- *   └──────┴────────────────────────┴─────────────┘
+ * Desktop (base rules):                 Portrait phone (max-width 760px, min-height 501px):
+ *   ┌ tabs ─┬ board ─────────────┬ info ┐   ┌ active player tab ┐
+ *   │ tab 1 │                    │ col- │   │ board             │
+ *   │ tab 2 │                    │ umn* │   │ deck ┬ hand       │
+ *   ├ deck ┬ hand ───────────────┤      │   │      ├ End · cog  │
+ *   │      ├ End phase · cog     │      │   │ info column*      │
+ *   └──────┴─────────────────────┴──────┘   └───────────────────┘
+ *   (each desktop tab: portrait + name/turn/deck/hand, resources 2×2 below)
  *
- * The hand bar is raised during placement and drops out of view otherwise (XNA ShowHand).
+ * Landscape phone (max-height 500px):
+ *   ┌ deck ┬ player tabs ──────┬ info ┐
+ *   │      ├ board             │ col- │
+ *   ├ hand │                   │ umn* │
+ *   │  ↕   │                   │      │
+ *   ├ End · cog                │      │
+ *   └──────┴───────────────────┴──────┘
+ *
+ * * The info column (title/menu, turn, goals, log) is hidden until the cog is pressed;
+ *   it also opens on its own while picking units to move.
+ * Outside placement the deck and hand are dimmed.
+ * The portrait breakpoint is repeated in fitBoard() in main.ts.
  */
 
 :root {
   --card: calc(128 * var(--art)); /* hand cards at 2× (XNA drew the hand at zoom = 128 / 64) */
   --side: clamp(280px, 24vw, 340px);
-  --ease: cubic-bezier(0.55, 0, 0.75, 0.3); /* ~ XNA Easing.EaseIn(Quadratic/Cubic) */
 }
 
 body.game {
   height: 100vh;
+  height: 100dvh; /* the visible height: excludes the phone browser's address bar */
   overflow: hidden;
 }
 
 .screen {
   height: 100vh;
+  height: 100dvh; /* the visible height: excludes the phone browser's address bar */
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--side);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* player tabs stacked left of the board, so the board keeps the full height */
+  grid-template-columns: auto minmax(0, 1fr) auto; /* the side column collapses while it's empty */
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas:
-    'tabs side'
-    'field side'
-    'hand side';
+    'tabs board side'
+    'hand hand side';
   column-gap: 8px;
   padding: 0 8px;
 }
@@ -40,19 +54,28 @@ body.game {
 .tabs {
   grid-area: tabs;
   display: flex;
+  flex-direction: column;
   gap: 12px;
-  padding: 0 8px;
-  align-items: flex-start;
+  padding: 0 calc(2 * var(--u)) 8px; /* room for the active outline inside the scroll box */
+  align-items: stretch;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .tab {
-  /* the top border sits above the screen edge, so the tab hangs from the top */
-  margin-top: calc(-1 * var(--frame));
+  /* fully on screen, with room above for the active player's outline */
+  margin-top: calc(2 * var(--u));
   display: grid;
-  grid-template-columns: auto auto auto;
-  column-gap: 10px;
+  grid-template-columns: auto 1fr; /* portrait | name, turn, deck, hand */
+  gap: 10px;
   align-items: center;
   padding: 0 4px 2px;
+}
+
+/* resources in their 2×2 grid, centred under the portrait row */
+.tab .resources {
+  grid-column: 1 / -1;
+  justify-self: center;
 }
 
 /* The active player's whole tab is outlined in their colour (whole device pixels, like the art). */
@@ -119,10 +142,10 @@ body.game {
   font-size: 16px;
 }
 
-/* ------------------------------------------------------------------ field */
+/* ------------------------------------------------------------------ board panel */
 
-.field {
-  grid-area: field;
+.board-panel {
+  grid-area: board;
   min-height: 0;
   display: grid;
   place-items: center;
@@ -149,17 +172,49 @@ body.game {
 
 /* ------------------------------------------------------------------ hand bar */
 
+/* deck on the left over both rows; hand above the End phase button on the right */
 .hand-bar {
   grid-area: hand;
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-  transition: transform 0.6s var(--ease);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 0 8px;
 }
 
-/* lowered: just the window tops peek out (XNA moved the hand off-screen) */
-.hand-bar.lowered {
-  transform: translateY(calc(100% - var(--frame) - 22px));
+.hand-bar .deck-window {
+  grid-row: 1 / 3;
+  margin-bottom: 8px; /* ends level with the End phase button (its bottom margin) */
+}
+
+.deck-window,
+.hand-window {
+  transition: opacity 0.3s;
+}
+
+/* outside placement the deck and hand stay in view, dimmed (their cards are disabled too) */
+.hand-bar.lowered .deck-window,
+.hand-bar.lowered .hand-window {
+  opacity: 0.6;
+}
+
+.turn-actions {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+
+.turn-actions .primary {
+  flex: 1;
+}
+
+.turn-actions .cog {
+  flex: none;
+  padding: 0 4px;
+  line-height: 0;
+}
+
+.turn-actions .cog[aria-pressed='true'] {
+  border-image-source: url(/assets/ui/button_pressed.png);
 }
 
 .deck-window {
@@ -344,11 +399,20 @@ button.hand-card:disabled {
 
 .sidebar {
   grid-area: side;
+  width: var(--side);
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
   padding: 8px 0;
+}
+
+/* hidden to keep the screen calm until the cog button shows them; main.ts still fills them */
+body:not(.show-info) .sidebar > .side-head,
+body:not(.show-info) .sidebar > .turn-panel,
+body:not(.show-info) .sidebar > .log,
+body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
+  display: none;
 }
 
 .side-head {
@@ -448,7 +512,8 @@ button.hand-card:disabled {
 
 /* ------------------------------------------------------------------ small screens: stack and scroll */
 
-@media (max-width: 760px) {
+/* min-height: landscape phones (max-height 500px) get their own layout below, even when narrow */
+@media (max-width: 760px) and (min-height: 501px) {
   body.game {
     height: auto;
     overflow: auto;
@@ -457,7 +522,7 @@ button.hand-card:disabled {
     height: auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto auto auto;
-    grid-template-areas: 'tabs' 'field' 'hand' 'side';
+    grid-template-areas: 'tabs' 'board' 'hand' 'side';
     /* every panel touches its neighbours and the screen edges: no space to spare */
     padding: 0;
     gap: 0;
@@ -472,23 +537,48 @@ button.hand-card:disabled {
     flex: 1;
     max-width: 100%;
   }
-  .field {
-    padding: 0;
-  }
   /* the board panel spans the full width; the board is centred inside it */
-  .field {
+  .board-panel {
     place-items: stretch;
   }
   .board-frame {
     display: block;
-    box-shadow: none;
   }
   .board-frame canvas {
     margin: 0 auto;
   }
-  /* deck and hand cards at 1× art (64 px) instead of 2×, keeping whole art pixels */
   .hand-bar {
     gap: 0;
+  }
+  .hand-bar .hand-cards {
+    gap: 4px;
+    padding-top: 8px;
+  }
+  .sidebar {
+    width: auto;
+    padding: 0;
+    gap: 0;
+  }
+  /* only the player whose turn it is gets a tab */
+  .tab:not(.active) {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ phones (portrait and landscape) */
+
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  /* half-thickness wooden frames; content may cover their 1px inner shadow */
+  :root {
+    --frame: calc(8 * var(--u));
+    --frame-img: url(/assets/ui/box_wood_thin.png);
+    --frame-slice: 8;
+    --frame-space: calc(7 * var(--u));
+  }
+  /* deck and hand cards at 1× art (64 px) instead of 2×, keeping whole art pixels;
+     the dragged card matches them (it lives on <body>, outside .hand-bar) */
+  .hand-bar,
+  .drag-ghost {
     --card: calc(64 * var(--art));
   }
   /* row 1: deck (top-aligned) with "Deck: n" and the draw cost in a column to its right;
@@ -518,25 +608,106 @@ button.hand-card:disabled {
     align-items: flex-start;
     gap: 0;
   }
-  /* the dragged card matches the hand cards (it lives on <body>, outside .hand-bar) */
-  .drag-ghost {
-    --card: calc(64 * var(--art));
+  /* one tab in a row above the board, everything side by side */
+  .tabs {
+    flex-direction: row;
+    overflow: visible;
   }
-  .hand-bar .hand-cards {
-    gap: 4px;
-    padding-top: 8px;
+  .tab {
+    grid-template-columns: auto auto auto;
   }
-  .sidebar {
+  .tab .resources {
+    grid-column: auto;
+  }
+  /* only the active player's tab is shown, so it needs no outline; one art pixel taller at the top */
+  .tab.active {
+    outline: none;
+    margin-top: 0; /* no room needed above for the outline */
+    padding-top: var(--u);
+  }
+  /* borderless board panel to save space */
+  .board-panel,
+  .board-frame {
+    margin: 0;
     padding: 0;
-    gap: 0;
+    border: 0;
+    border-image: none;
+    box-shadow: none;
+    background: #1e1610; /* near-black brown, as under the deck stack */
   }
-  /* only the player whose turn it is gets a tab */
+}
+
+/* ------------------------------------------------------------------ landscape phones: flatter player tabs */
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .tabs {
+    padding: 0;
+  }
+  /* only the player whose turn it is gets a tab: two don't fit side by side */
   .tab:not(.active) {
     display: none;
   }
-  .hand-bar.lowered {
-    transform: none;
-    opacity: 0.6;
+  .tab {
+    flex: 1; /* the tab fills the full width */
+    padding: 0;
+  }
+  /* name, turn / Deck, Hand as a 2×2 grid */
+  .tab .who {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 0 8px;
+  }
+  .tab .resources {
+    grid-template-columns: repeat(4, auto);
+  }
+
+  /* cards column on the left: deck at the top, the hand scrolling vertically below it,
+     End turn + cog at the bottom; tabs and board to the right */
+  .screen {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    /* the deck spans two rows so the board starts right under the (shorter) tabs */
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'deck tabs side'
+      'deck board side'
+      'hand board side'
+      'actions board side';
+    padding: 0;
+    gap: 0;
+  }
+  .hand-bar {
+    display: contents; /* its windows become grid items of .screen */
+  }
+  .hand-bar .deck-window {
+    grid-area: deck;
+    margin-bottom: 0;
+  }
+  .hand-window {
+    grid-area: hand;
+    min-height: 0;
+  }
+  .turn-actions {
+    grid-area: actions;
+    margin: 0;
+  }
+  .hand-bar .hand-cards {
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+    overflow-y: auto;
+    min-height: 0;
+    padding: 4px;
+  }
+  /* cost to the right of each card, one resource per line */
+  .hand-bar button.hand-card {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+  .hand-bar .hand-card .cost {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -608,8 +779,8 @@ button.hand-card:disabled {
   padding: 0 4px;
   pointer-events: none;
   border-style: solid;
-  border-width: var(--frame);
-  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--frame) repeat;
+  border-width: var(--paper);
+  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--paper) repeat;
   image-rendering: pixelated;
   color: var(--ink);
   font-size: 13px;
@@ -667,6 +838,9 @@ button.hand-card:disabled {
   font-size: 13px;
   padding: 0 4px;
   white-space: nowrap;
+  /* sits over the panel's bottom border; relative, so the panel keeps its size */
+  position: relative;
+  top: 5px;
 }
 
 
@@ -722,6 +896,13 @@ button.hand-card:disabled {
 .gameover ul {
   list-style: none;
   padding: 0;
+}
+
+.story-text {
+  white-space: pre-line;
+  text-align: left;
+  max-height: 60vh;
+  overflow-y: auto;
 }
 
 .gameover-actions {
@@ -817,56 +998,4 @@ button.hand-card.dragging {
     opacity: 0;
     transform: translate(-50%, 8px);
   }
-}
-
-/* ------------------------------------------------------------------ scenario selection */
-
-.scenarios {
-  z-index: 40; /* above the game-over screen it is opened from */
-}
-
-.scenarios .pass-card {
-  max-width: 520px;
-  width: 100%;
-}
-
-.scenario-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 12px;
-  max-height: 60vh;
-  overflow-y: auto;
-  text-align: left;
-}
-
-.scenario-list button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  margin-bottom: 4px;
-  text-align: left;
-}
-
-.scenario-list button.current {
-  outline: 2px solid rgba(255, 220, 60, 1);
-}
-
-.scenario-list button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.scenario-num {
-  font-weight: 600;
-  min-width: 1.5em;
-}
-
-.scenario-desc {
-  flex: 1;
-}
-
-.scenario-heading {
-  margin: 8px 0 4px;
-  font-weight: 600;
 }

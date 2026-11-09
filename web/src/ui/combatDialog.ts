@@ -2,7 +2,7 @@ import { ADVANTAGE_MULTIPLIER, exchangeDamage, fortificationLeft, getCard, getTi
 import type { Action, AttackType, GameEvent, GameState, Player, PlayerId, Pos } from '../core';
 import { cardHtml } from './cardHtml';
 import { playSound } from './sound';
-import { escapeHtml, icon } from './text';
+import { escapeHtml, icon, possessive } from './text';
 
 // The battle screen, laid out like a card-game field, top to bottom: enemy tile, enemy
 // units, your units, your tile. Only the attacker chooses: pick one of your units, then
@@ -81,7 +81,7 @@ export class CombatDialog {
       <div class="combat-dialog" role="dialog" aria-modal="true" aria-labelledby="combat-title">
         <header class="combat-head">
           <h2 id="combat-title"><span class="chip" style="--pc:${atk.color}">${escapeHtml(atk.name)}</span> attacks
-            ${def ? `<span class="chip" style="--pc:${def.color}">${escapeHtml(def.name)}</span>'s` : 'the neutral'} ${escapeHtml(getCard(getTile(s, to)!.card).name)}</h2>
+            ${def ? `<span class="chip" style="--pc:${def.color}">${escapeHtml(possessive(def.name))}</span>` : 'the neutral'} ${escapeHtml(getCard(getTile(s, to)!.card).name)}</h2>
         </header>
         <div class="field">
           ${this.tileRowHtml(s, to, def, 'enemy')}
@@ -180,6 +180,7 @@ export class CombatDialog {
     if (this.result) return this.resultHtml(s);
     const c = s.combat!;
     if (this.animating) return '<p class="hint">…</p>';
+    if (this.player(s, c.attacker).ai) return '<p class="hint">The enemy picks its next strike…</p>';
     const p = this.player(s, c.attacker);
     const name = `<b class="chip" style="--pc:${p.color}">${escapeHtml(p.name)}</b>`;
 
@@ -224,11 +225,15 @@ export class CombatDialog {
             : s.outcome
               ? 'The game has been decided.'
               : 'A player is out of the game: the fight is over.';
-    return `<p class="result">${text}</p><button type="button" class="primary" data-act="close">Close</button>`;
+    // the computer's fights close themselves
+    const close = atk.ai ? '' : '<button type="button" class="primary" data-act="close">Close</button>';
+    return `<p class="result">${text}</p>${close}`;
   }
 
   private bindControls(s: GameState) {
     const c = s.combat;
+    // the computer fights on its own: its buttons stay inert
+    if (this.player(s, this.header.attacker).ai) return;
     this.root.querySelectorAll<HTMLButtonElement>('[data-unit]').forEach((b) =>
       b.addEventListener('click', () => {
         this.selected = Number(b.dataset.unit);

@@ -137,6 +137,12 @@ export interface CardDef {
 export type PlayerId = number;
 
 /**
+ * How the computer plays (core/ai.ts). 'greedy': always the action that scores best.
+ * 'random': any legal action, a dumb opponent for easy scenarios.
+ */
+export type AiKind = 'greedy' | 'random';
+
+/**
  * One physical card in a deck or hand. Played onto the board it keeps its uid (a unit's uid
  * is its card's uid), so a killed unit returns to hand as the same card.
  */
@@ -160,6 +166,8 @@ export interface Player {
   lost?: boolean;
   /** Held by the game, not a person: their turn heals and harvests, then passes straight on. */
   idle?: boolean;
+  /** Played by the computer (core/ai.ts), and how well. */
+  ai?: AiKind;
 }
 
 /**
@@ -353,6 +361,8 @@ export interface Scenario {
   id: string;
   name: string;
   description: string;
+  /** Story text shown in a popup before the level starts. Blank lines separate paragraphs. */
+  story?: string;
   width: number;
   height: number;
   /** One entry per player, in turn order. */
@@ -366,6 +376,8 @@ export interface Scenario {
    * deck loses on `deckEmpty` at once.
    */
   idle?: PlayerId[];
+  /** Players played by the computer (core/ai.ts), e.g. `{ 2: 'random' }`. */
+  ai?: Partial<Record<PlayerId, AiKind>>;
   /**
    * Cards drawn first, in this order, before the shuffled `deck` (and on top of it). The
    * opening draw takes the first few. Lets a scenario introduce cards turn by turn.
