@@ -1,16 +1,18 @@
 import { getTile, neighbourPositions } from './board';
+import { getCard } from './cards';
 import { tileStats, unitStats, fortificationLeft } from './stats';
-import type { AttackType, CombatState, CombatStats, GameState, PlayerId, Pos } from './types';
+import type { AttackType, CombatState, CombatStats, GameState, PlayerId, Pos, Tile, UnitInstance } from './types';
 import type { GameEvent, Validation } from './actions';
 
 // Combat is one round, laid out like a card-game field (enemy tile, enemy units, your
 // units, your tile). Only the attacker makes choices:
 // 1. Each attacking unit may attack once, in any order, at a defending unit of its choice.
-//    Both hit at once (strike + counter): damage = attack, +ADVANTAGE_BONUS when your type
-//    beats theirs:
+//    Both hit at once (strike + counter): damage = attack, ×ADVANTAGE_MULTIPLIER when your
+//    type beats theirs (no penalty for the losing type):
 //      ranged  beats melee    (keep your distance)
 //      melee   beats stealth  (caught in close quarters)
 //      stealth beats ranged   (can't shoot what you can't see)
+//    Neutral units (workers, townsfolk) neither get nor give the bonus.
 // 2. Once no defending units are left, the remaining attacks may go at the tile itself:
 //    each strikes its fortification for its attack (no return fire). With no fortification
 //    left (or none to begin with) the tile is captured and the attacker may move units in.
@@ -21,10 +23,10 @@ import type { GameEvent, Validation } from './actions';
 // unit's card returns to its owner's hand (and costs 1 AP more each time it is played).
 // Idea (not implemented): conditions that let a unit attack the tile directly.
 
-export const ADVANTAGE_BONUS = 2;
+export const ADVANTAGE_MULTIPLIER = 2;
 
-/** The type each type beats. */
-export const BEATS: Record<AttackType, AttackType> = {
+/** The type each type beats (neutral beats nothing, and nothing beats it). */
+export const BEATS: Partial<Record<AttackType, AttackType>> = {
   ranged: 'melee',
   melee: 'stealth',
   stealth: 'ranged',
@@ -37,7 +39,7 @@ export function hasAdvantage(mine: AttackType, theirs: AttackType): boolean {
 
 /** Damage a fighter with `stats` deals per exchange to an opponent of type `theirs`. */
 export function exchangeDamage(stats: CombatStats, theirs: AttackType): number {
-  return stats.attack + (hasAdvantage(stats.type, theirs) ? ADVANTAGE_BONUS : 0);
+  return stats.attack * (hasAdvantage(stats.type, theirs) ? ADVANTAGE_MULTIPLIER : 1);
 }
 
 /** Damage one unit does to a fortification: its attack. */
@@ -176,42 +178,52 @@ function advance(state: GameState, events: GameEvent[]): void {
   if (from.units.every((u) => c.spent.includes(u.uid))) return end(state, events, 'held');
 }
 
-/** Resolve one strike + counter between attacking unit `a` and defending unit `d`. */
+/**
+ * Resolve one strike + counter between attacking unit `a` and defending unit `d`. A unit
+ * that hits all (Witch) also strikes every other defender, who don't strike back. All hits
+ * land at once: stats are read before any damage is dealt.
+ */
 function resolveExchange(state: GameState, a: number, d: number, events: GameEvent[]): void {
   const c = state.combat!;
-  const aStats = unitStats(state, c.from, a);
-  const dStats = unitStats(state, c.to, d);
-  const toDefender = exchangeDamage(aStats, dStats.type);
-  const toAttacker = exchangeDamage(dStats, aStats.type);
-
   const from = getTile(state, c.from)!;
   const to = getTile(state, c.to)!;
   const aUnit = from.units.find((u) => u.uid === a)!;
-  const dUnit = to.units.find((u) => u.uid === d)!;
-  aUnit.damage += toAttacker;
-  dUnit.damage += toDefender;
-
-  const aLeft = Math.max(0, aStats.maxDefense - aUnit.damage);
-  const dLeft = Math.max(0, dStats.maxDefense - dUnit.damage);
-  events.push({
-    type: 'exchange',
-    attackerUnit: aUnit.uid,
-    defenderUnit: dUnit.uid,
-    attackerType: aStats.type,
-    defenderType: dStats.type,
-    attackerAdvantage: hasAdvantage(aStats.type, dStats.type),
-    defenderAdvantage: hasAdvantage(dStats.type, aStats.type),
-    damageToAttacker: toAttacker,
-    damageToDefender: toDefender,
-    attackerDefense: aLeft,
-    defenderDefense: dLeft,
+  const aStats = unitStats(state, c.from, a);
+  const targets = getCard(aUnit.card).hitsAll ? [d, ...to.units.map((u) => u.uid).filter((u) => u !== d)] : [d];
+  const blows = targets.map((uid) => {
+    const dStats = unitStats(state, c.to, uid);
+    return {
+      uid,
+      dUnit: to.units.find((u) => u.uid === uid)!,
+      dStats,
+      toDefender: exchangeDamage(aStats, dStats.type),
+      toAttacker: uid === d ? exchangeDamage(dStats, aStats.type) : 0,
+    };
   });
 
-  for (const [tile, unit, left, pos] of [
-    [from, aUnit, aLeft, c.from],
-    [to, dUnit, dLeft, c.to],
-  ] as const) {
-    if (left > 0) continue;
+  const dead: [Tile, UnitInstance, Pos][] = [];
+  for (const { uid, dUnit, dStats, toDefender, toAttacker } of blows) {
+    aUnit.damage += toAttacker;
+    dUnit.damage += toDefender;
+    const dLeft = Math.max(0, dStats.maxDefense - dUnit.damage);
+    events.push({
+      type: 'exchange',
+      attackerUnit: aUnit.uid,
+      defenderUnit: dUnit.uid,
+      attackerType: aStats.type,
+      defenderType: dStats.type,
+      attackerAdvantage: hasAdvantage(aStats.type, dStats.type),
+      defenderAdvantage: toAttacker > 0 && hasAdvantage(dStats.type, aStats.type),
+      damageToAttacker: toAttacker,
+      damageToDefender: toDefender,
+      attackerDefense: Math.max(0, aStats.maxDefense - aUnit.damage),
+      defenderDefense: dLeft,
+      ...(uid !== d ? { splash: true as const } : {}),    });
+    if (dLeft <= 0) dead.push([to, dUnit, c.to]);
+  }
+  if (aUnit.damage >= aStats.maxDefense) dead.unshift([from, aUnit, c.from]);
+
+  for (const [tile, unit, pos] of dead) {
     tile.units = tile.units.filter((u) => u.uid !== unit.uid);
     // the same card returns to hand
     state.players.find((p) => p.id === unit.owner)?.hand.push({ uid: unit.uid, card: unit.card, plays: unit.plays ?? 0 });

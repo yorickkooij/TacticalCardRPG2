@@ -111,11 +111,42 @@ describe('tile synergies', () => {
   });
 });
 
+describe('court and town units', () => {
+  it('Jester: 1 AP with a Queen and 1 AP with a King, separately', () => {
+    expect(tileStats(put(game(), P1, at, 'City', 'Jester'), at).yield.ap).toBe(5);
+    expect(tileStats(put(game(), P1, at, 'City', 'Jester', 'Queen'), at).yield.ap).toBe(6);
+    expect(tileStats(put(game(), P1, at, 'City', 'Jester', 'King'), at).yield.ap).toBe(6);
+    expect(tileStats(put(game(), P1, at, 'City', 'Jester', 'King', 'Queen'), at).yield.ap).toBe(7);
+  });
+
+  it('King: +1 attack to every other unit here; Queen: +1 defense, +1 more with the King', () => {
+    let s = put(game(), P1, at, 'City', 'Knight', 'King');
+    expect(unitStats(s, at, unitUid(s, at, 'Knight')).attack).toBe(4);
+    s = put(game(), P1, at, 'City', 'Knight', 'Queen');
+    expect(unitStats(s, at, unitUid(s, at, 'Knight')).maxDefense).toBe(7);
+    s = put(game(), P1, at, 'City', 'Knight', 'Queen', 'King');
+    expect(unitStats(s, at, unitUid(s, at, 'Knight'))).toMatchObject({ attack: 4, maxDefense: 8 });
+    // Auras skip the unit that gives them
+    expect(unitStats(s, at, unitUid(s, at, 'Queen'))).toMatchObject({ attack: 3, maxDefense: 8 });
+    expect(unitStats(s, at, unitUid(s, at, 'King'))).toMatchObject({ attack: 4, maxDefense: 11 });
+  });
+
+  it('Plague Doctor adds 1 regen to its tile', () => {
+    expect(tileStats(put(game(), P1, at, 'Forest', 'PlagueDoctor'), at).regen).toBe(1);
+    expect(tileStats(put(game(), P1, at, 'Village', 'PlagueDoctor'), at).regen).toBe(3);
+  });
+
+  it('Townsfolk bring 1 AP in a settlement only', () => {
+    expect(tileStats(put(game(), P1, at, 'Village', 'Townsfolk'), at).yield.ap).toBe(4);
+    expect(tileStats(put(game(), P1, at, 'Fields', 'Townsfolk'), at).yield.ap).toBe(0);
+  });
+});
+
 describe('unit synergies', () => {
   it('base stats without allies', () => {
     const s = put(game(), P1, at, 'Village', 'Knight');
     const k = unitStats(s, at, unitUid(s, at, 'Knight'));
-    expect(k).toMatchObject({ type: 'melee', attack: 3, maxDefense: 8, defense: 8 });
+    expect(k).toMatchObject({ type: 'melee', attack: 3, maxDefense: 6, defense: 6 });
     expect(k.activeEffects).toEqual([]);
   });
 
@@ -123,7 +154,7 @@ describe('unit synergies', () => {
     const s = put(game(), P1, at, 'Village', 'Archer', 'Assassin');
     expect(unitStats(s, at, unitUid(s, at, 'Archer')).attack).toBe(5);
     // Assassin gets nothing from an Archer
-    expect(unitStats(s, at, unitUid(s, at, 'Assassin'))).toMatchObject({ attack: 4, defense: 6 });
+    expect(unitStats(s, at, unitUid(s, at, 'Assassin'))).toMatchObject({ attack: 3, defense: 5 });
   });
 
   it('Knight with Archer: +1 attack', () => {
@@ -133,19 +164,19 @@ describe('unit synergies', () => {
 
   it('Assassin with Knight: +1 attack', () => {
     const s = put(game(), P1, at, 'Village', 'Assassin', 'Knight');
-    expect(unitStats(s, at, unitUid(s, at, 'Assassin')).attack).toBe(5);
+    expect(unitStats(s, at, unitUid(s, at, 'Assassin')).attack).toBe(4);
   });
 
   it('Castle: every unit on the tile gets +1 attack', () => {
     const s = put(game(), P1, at, 'Village', 'Castle', 'Farmer', 'Miner');
-    expect(unitStats(s, at, unitUid(s, at, 'Farmer')).attack).toBe(3);
-    expect(unitStats(s, at, unitUid(s, at, 'Miner')).attack).toBe(3);
+    expect(unitStats(s, at, unitUid(s, at, 'Farmer')).attack).toBe(2);
+    expect(unitStats(s, at, unitUid(s, at, 'Miner')).attack).toBe(2);
   });
 
   it('Castle does not affect units on other tiles', () => {
     const s = put(game(), P1, at, 'Village', 'Castle');
     put(s, P1, east, 'Village', 'Farmer');
-    expect(unitStats(s, east, unitUid(s, east, 'Farmer')).attack).toBe(2);
+    expect(unitStats(s, east, unitUid(s, east, 'Farmer')).attack).toBe(1);
   });
 
   it('bonuses stack: Knight + Archer + Castle', () => {
@@ -164,7 +195,7 @@ describe('unit synergies', () => {
     const s = put(game(), P1, at, 'Village', 'Knight');
     const uid = unitUid(s, at, 'Knight');
     getTile(s, at)!.units[0]!.damage = 3;
-    expect(unitStats(s, at, uid)).toMatchObject({ maxDefense: 8, defense: 5 });
+    expect(unitStats(s, at, uid)).toMatchObject({ maxDefense: 6, defense: 3 });
     getTile(s, at)!.units[0]!.damage = 99;
     expect(unitStats(s, at, uid).defense).toBe(0);
   });

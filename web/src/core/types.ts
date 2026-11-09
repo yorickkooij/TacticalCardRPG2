@@ -5,8 +5,11 @@ export const RESOURCES = ['food', 'wood', 'metal', 'ap'] as const;
 export type Resource = (typeof RESOURCES)[number];
 export type Resources = Record<Resource, number>;
 
-/** A unit's fighting style. Each beats one other: ranged > melee > stealth > ranged. */
-export const ATTACK_TYPES = ['melee', 'ranged', 'stealth'] as const;
+/**
+ * A unit's fighting style. Each beats one other: ranged > melee > stealth > ranged.
+ * Neutral (workers, townsfolk) beats nothing and nothing beats it.
+ */
+export const ATTACK_TYPES = ['melee', 'ranged', 'stealth', 'neutral'] as const;
 export type AttackType = (typeof ATTACK_TYPES)[number];
 
 export interface CombatStats {
@@ -68,7 +71,7 @@ export interface Effect {
   /**
    * Who receives the modifiers:
    * - 'self' (default): the card that owns the effect
-   * - 'unitsHere': every unit on the same tile (e.g. Castle)
+   * - 'unitsHere': every other unit on the same tile (e.g. Castle, Queen)
    */
   target?: 'self' | 'unitsHere';
   add: Modifiers;
@@ -105,6 +108,8 @@ export interface CardDef {
   regen?: number;
   /** Units only. */
   combat?: CombatStats;
+  /** Units only: an attack hits every defending unit; only the chosen target strikes back. */
+  hitsAll?: boolean;
   /** Units only: movement points per turn (default DEFAULT_MOVEMENT). */
   movement?: number;
   /**

@@ -66,10 +66,10 @@ export function activeEffectsOnTile(state: GameState, pos: Pos): ActiveEffect[] 
   return result;
 }
 
-/** Active effects that modify the given unit: its own 'self' effects plus any 'unitsHere'. */
+/** Active effects that modify the given unit: its own 'self' effects plus other cards' 'unitsHere' auras. */
 export function effectsOnUnit(active: ActiveEffect[], unit: UnitInstance): ActiveEffect[] {
   return active.filter((a) =>
-    (a.effect.target ?? 'self') === 'self' ? a.sourceUid === unit.uid : a.effect.target === 'unitsHere',
+    (a.effect.target ?? 'self') === 'self' ? a.sourceUid === unit.uid : a.sourceUid !== unit.uid,
   );
 }
 

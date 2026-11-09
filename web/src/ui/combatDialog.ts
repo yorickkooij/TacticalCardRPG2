@@ -1,4 +1,4 @@
-import { ADVANTAGE_BONUS, exchangeDamage, fortificationLeft, getCard, getTile, hasAdvantage, tileStats, unitStats } from '../core';
+import { ADVANTAGE_MULTIPLIER, exchangeDamage, fortificationLeft, getCard, getTile, hasAdvantage, tileStats, unitStats } from '../core';
 import type { Action, AttackType, GameEvent, GameState, Player, PlayerId, Pos } from '../core';
 import { cardHtml } from './cardHtml';
 import { playSound } from './sound';
@@ -19,8 +19,8 @@ export interface CombatHost {
 
 type Result = Extract<GameEvent, { type: 'combatEnded' }>;
 
-const ATTACK_ICON: Record<AttackType, string> = { melee: 'icon_melee', ranged: 'icon_ranged', stealth: 'icon_stealth' };
-const ATTACK_LABEL: Record<AttackType, string> = { melee: 'Melee', ranged: 'Ranged', stealth: 'Stealth' };
+const ATTACK_ICON: Record<AttackType, string> = { melee: 'icon_melee', ranged: 'icon_ranged', stealth: 'icon_stealth', neutral: 'icon_neutral' };
+const ATTACK_LABEL: Record<AttackType, string> = { melee: 'Melee', ranged: 'Ranged', stealth: 'Stealth', neutral: 'Neutral' };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -399,7 +399,10 @@ export class CombatDialog {
   private async animateExchange(e: Extract<GameEvent, { type: 'exchange' }>) {
     const a = this.card('mine', e.attackerUnit);
     const d = this.card('enemy', e.defenderUnit);
-    if (!a || !d) return;
+    if (!d) return;
+    // a Witch's curse spreading to the other defenders: just the hit, no clash or strike back
+    if (e.splash) return this.hit(d, e.attackerType, e.attackerAdvantage, e.damageToDefender, e.defenderDefense);
+    if (!a) return;
     void this.lunge(a, d);
     await sleep(250);
     // clash between the two (XNA ClashEffect + swords sound)
@@ -409,8 +412,7 @@ export class CombatDialog {
     await Promise.all([
       this.hit(d, e.attackerType, e.attackerAdvantage, e.damageToDefender, e.defenderDefense),
       this.hit(a, e.defenderType, e.defenderAdvantage, e.damageToAttacker, e.attackerDefense),
-    ]);
-    await sleep(300);
+    ]);    await sleep(300);
   }
 
   /** Play an `attack`-type hit landing on `fighter`. */
@@ -419,7 +421,7 @@ export class CombatDialog {
       this.floatText(fighter, 'No damage', 'blocked');
       return;
     }
-    if (attack === 'melee') {
+    if (attack === 'melee' || attack === 'neutral') {
       const n = 1 + Math.floor(Math.random() * 3);
       const fx = document.createElement('div');
       fx.className = 'fx slash';
@@ -498,4 +500,4 @@ function syntheticCombat(e: Extract<GameEvent, { type: 'combatStarted' }>) {
   return { attacker: e.attacker, defender: e.defender, from: e.from, to: e.to, stage: 'attack' as const, spent: [] };
 }
 
-const TRIANGLE = `${icon('icon_ranged2', 'Ranged')} beats ${icon('icon_melee2', 'Melee')} beats ${icon('icon_stealth2', 'Stealth')} beats ${icon('icon_ranged2', 'Ranged')}: the winning type deals +${ADVANTAGE_BONUS} damage.`;
+const TRIANGLE = `${icon('icon_ranged2', 'Ranged')} beats ${icon('icon_melee2', 'Melee')} beats ${icon('icon_stealth2', 'Stealth')} beats ${icon('icon_ranged2', 'Ranged')}: the winning type deals ${ADVANTAGE_MULTIPLIER}× damage. ${icon('icon_neutral2', 'Neutral')} Neutral units neither get nor give the bonus.`;

@@ -68,7 +68,7 @@ export type GameEvent =
       defenderUnit: number;
       attackerType: AttackType;
       defenderType: AttackType;
-      /** The fighter's type beats the other's (+ADVANTAGE_BONUS damage). */
+      /** The fighter's type beats the other's (×ADVANTAGE_MULTIPLIER damage). */
       attackerAdvantage: boolean;
       defenderAdvantage: boolean;
       damageToAttacker: number;
@@ -76,7 +76,8 @@ export type GameEvent =
       /** Defense left after the exchange. */
       attackerDefense: number;
       defenderDefense: number;
-    }
+      /** A hit on a bystander (Witch hits all): no strike back. */
+      splash?: true;    }
   | { type: 'unitDied'; uid: number; card: string; owner: PlayerId; pos: Pos }
   | { type: 'captured'; player: PlayerId; previousOwner: PlayerId | null; pos: Pos; card: string }
   | { type: 'occupied'; player: PlayerId; from: Pos; to: Pos; units: number[] }
