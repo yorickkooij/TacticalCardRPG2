@@ -213,7 +213,8 @@ function resolveExchange(state: GameState, a: number, d: number, events: GameEve
   ] as const) {
     if (left > 0) continue;
     tile.units = tile.units.filter((u) => u.uid !== unit.uid);
-    state.players.find((p) => p.id === unit.owner)?.hand.push(unit.card); // the card returns to hand
+    // the same card returns to hand
+    state.players.find((p) => p.id === unit.owner)?.hand.push({ uid: unit.uid, card: unit.card, plays: unit.plays ?? 0 });
     events.push({ type: 'unitDied', uid: unit.uid, card: unit.card, owner: unit.owner, pos });
   }
 }

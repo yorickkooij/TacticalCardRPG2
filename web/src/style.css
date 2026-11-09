@@ -865,3 +865,9 @@ button.primary {
   height: calc(120 * var(--art));
   image-rendering: pixelated;
 }
+
+/* `scale`, not `transform`: the glide animation owns transform */
+.standoff .army img.mirror {
+  transform: none;
+  scale: -1 1;
+}

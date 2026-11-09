@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_AP, IllegalActionError, apply, getTile, harvest, harvestTotal, validate } from '../src/core';
-import type { GameEvent } from '../src/core';
-import { P1, P2, game, put, withHand } from './helpers';
+import type { CardInstance, GameEvent } from '../src/core';
+import { P1, P2, game, put, withHand, handUid, names } from './helpers';
 
 const at = { x: 3, y: 3 };
 const east = { x: 4, y: 3 };
@@ -12,50 +12,53 @@ const types = (events: GameEvent[]) => events.map((e) => e.type);
 describe('apply: place', () => {
   it('places from hand, pays and emits paid + placed', () => {
     const s0 = withHand(put(game(), P1, at, 'Village'), P1, ['Knight', 'Farmer']);
-    const { state, events } = apply(s0, { type: 'place', player: P1, card: 'Knight', pos: at });
+    const { state, events } = apply(s0, { type: 'place', player: P1, uid: handUid(s0, P1, 'Knight'), pos: at });
     expect(getTile(state, at)!.units.map((u) => u.card)).toEqual(['Knight']);
-    expect(state.players[0]!.hand).toEqual(['Farmer']);
+    expect(names(state.players[0]!.hand)).toEqual(['Farmer']);
     expect(events).toEqual([
       { type: 'paid', player: P1, cost: { food: 2, metal: 2, ap: 1 } },
       { type: 'placed', player: P1, card: 'Knight', pos: at, uid: getTile(state, at)!.units[0]!.uid },
     ]);
     // input untouched
     expect(getTile(s0, at)!.units).toEqual([]);
-    expect(s0.players[0]!.hand).toEqual(['Knight', 'Farmer']);
+    expect(names(s0.players[0]!.hand)).toEqual(['Knight', 'Farmer']);
   });
 
   it('removes only one copy of a duplicated card', () => {
     const s0 = withHand(game(), P1, ['Fields', 'Fields']);
-    const { state } = apply(s0, { type: 'place', player: P1, card: 'Fields', pos: at });
-    expect(state.players[0]!.hand).toEqual(['Fields']);
+    const { state } = apply(s0, { type: 'place', player: P1, uid: handUid(s0, P1, 'Fields'), pos: at });
+    expect(names(state.players[0]!.hand)).toEqual(['Fields']);
   });
 
   it('free cards only pay the 1 AP play cost', () => {
-    const { events } = apply(withHand(game(), P1, ['Fields']), { type: 'place', player: P1, card: 'Fields', pos: at });
+    const s0 = withHand(game(), P1, ['Fields']);
+    const { events } = apply(s0, { type: 'place', player: P1, uid: handUid(s0, P1, 'Fields'), pos: at });
     expect(events[0]).toEqual({ type: 'paid', player: P1, cost: { ap: 1 } });
     expect(types(events)).toEqual(['paid', 'placed']);
   });
 
-  it('a unit costs 1 AP more for every earlier play of that card', () => {
-    let s = withHand(put(game(), P1, at, 'City'), P1, ['Farmer', 'Farmer', 'Farmer', 'Fields']);
-    const play = (card: string, pos = at) => apply(s, { type: 'place', player: P1, card, pos });
-    let r = play('Farmer');
-    expect(r.events[0]).toMatchObject({ cost: { food: 1, ap: 1 } });
-    s = r.state;
-    r = play('Farmer');
-    expect(r.events[0]).toMatchObject({ cost: { food: 1, ap: 2 } });
-    s = r.state;
-    expect(r.state.players[0]!.played).toEqual({ Farmer: 2 });
-    r = play('Fields', east); // only units get dearer
-    expect(r.events[0]).toMatchObject({ cost: { ap: 1 } });
-    s = r.state;
+  it('a unit costs 1 AP more for every earlier play of that same card', () => {
+    const s = withHand(put(game(), P1, at, 'City'), P1, ['Farmer', 'Farmer']);
+    const [first, second] = s.players[0]!.hand as [CardInstance, CardInstance];
+    first.plays = 2; // e.g. died twice before
+    const play = (uid: number) => apply(s, { type: 'place', player: P1, uid, pos: at });
+    expect(play(first.uid).events[0]).toMatchObject({ cost: { food: 1, ap: 3 } });
+    expect(play(second.uid).events[0]).toMatchObject({ cost: { food: 1, ap: 1 } }); // another copy: no extra
+    expect(getTile(play(first.uid).state, at)!.units[0]).toMatchObject({ uid: first.uid, plays: 3 });
     s.players[0]!.resources.ap = 2;
-    expect(validate(s, { type: 'place', player: P1, card: 'Farmer', pos: at })).toEqual({ ok: false, reason: 'notEnoughAP' });
+    expect(validate(s, { type: 'place', player: P1, uid: first.uid, pos: at })).toEqual({ ok: false, reason: 'notEnoughAP' });
+  });
+
+  it('only units get dearer', () => {
+    const s = withHand(game(), P1, ['Fields']);
+    s.players[0]!.hand[0]!.plays = 3;
+    const { events } = apply(s, { type: 'place', player: P1, uid: handUid(s, P1, 'Fields'), pos: at });
+    expect(events[0]).toMatchObject({ cost: { ap: 1 } });
   });
 
   it('rejects cards that are not in hand', () => {
     const s0 = put(game(), P1, at, 'Village');
-    expect(validate(s0, { type: 'place', player: P1, card: 'Farmer', pos: at })).toEqual({
+    expect(validate(s0, { type: 'place', player: P1, uid: 999, pos: at })).toEqual({
       ok: false,
       reason: 'notInHand',
     });
@@ -63,7 +66,7 @@ describe('apply: place', () => {
 
   it('rejects illegal placement with the board reason', () => {
     const s0 = withHand(game(), P1, ['Farmer']);
-    const action = { type: 'place', player: P1, card: 'Farmer', pos: at } as const;
+    const action = { type: 'place', player: P1, uid: handUid(s0, P1, 'Farmer'), pos: at } as const;
     expect(validate(s0, action)).toEqual({ ok: false, reason: 'noTile' });
     expect(() => apply(s0, action)).toThrow(IllegalActionError);
   });
@@ -113,11 +116,11 @@ describe('harvest', () => {
 describe('apply: City upgrade', () => {
   it('replaces the Village, keeps its contents and returns the Village to hand', () => {
     const s0 = withHand(put(game(), P1, at, 'Village', 'Knight', 'TownSquare'), P1, ['City']);
-    const { state } = apply(s0, { type: 'place', player: P1, card: 'City', pos: at });
+    const { state } = apply(s0, { type: 'place', player: P1, uid: handUid(s0, P1, 'City'), pos: at });
     const tile = getTile(state, at)!;
     expect(tile.card).toBe('City');
     expect(tile.units.map((u) => u.card)).toEqual(['Knight']);
     expect(tile.buildings.map((b) => b.card)).toEqual(['TownSquare']);
-    expect(state.players[0]!.hand).toEqual(['Village']);
+    expect(names(state.players[0]!.hand)).toEqual(['Village']);
   });
 });

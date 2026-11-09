@@ -19,14 +19,15 @@ import { getCard } from './cards';
 import { shuffle } from './rng';
 import type { PlaceError } from './placement';
 import { BASE_AP, HAND_LIMIT, OPENING_DRAW, PLAY_AP_COST, drawCost, shuffleCost } from './rules';
-import type { AttackType, GameState, LossReason, OutcomeReason, Phase, Player, PlayerId, Pos, Resource, Resources } from './types';
+import type { AttackType, CardInstance, GameState, LossReason, OutcomeReason, Phase, Player, PlayerId, Pos, Resource, Resources } from './types';
 import { RESOURCES } from './types';
 
 // Every state change goes through apply(): it returns a new state plus a list of events.
 // Renderers play the events back as animations; they never modify state themselves.
 
 export type Action =
-  | { type: 'place'; player: PlayerId; card: string; pos: Pos }
+  /** Play hand card `uid` (a CardInstance uid) at `pos`. */
+  | { type: 'place'; player: PlayerId; uid: number; pos: Pos }
   | { type: 'draw'; player: PlayerId }
   /** Shuffle your own deck. */
   | { type: 'shuffle'; player: PlayerId }
@@ -44,7 +45,7 @@ const COMBAT_ACTIONS = new Set<Action['type']>(['strike', 'endBattle', 'occupy']
 export type GameEvent =
   | { type: 'paid'; player: PlayerId; cost: Partial<Resources> }
   | { type: 'placed'; player: PlayerId; card: string; pos: Pos; uid: number }
-  | { type: 'drew'; player: PlayerId; card: string }
+  | { type: 'drew'; player: PlayerId; card: CardInstance }
   | { type: 'shuffled'; player: PlayerId }
   /** `cost`: movement points spent by each moving unit. */
   | { type: 'moved'; player: PlayerId; from: Pos; to: Pos; units: number[]; path: Pos[]; cost: number }
@@ -146,17 +147,19 @@ export function validate(state: GameState, action: Action): Validation {
     case 'endBattle':
     case 'occupy':
       return fail('noCombat'); // unreachable: handled above
-    case 'place':
+    case 'place': {
+      const card = player.hand.find((c) => c.uid === action.uid);
       if (state.turn.phase === 'setup') {
         // Founding: only the setup card (dealt into the hand), and it's free.
-        if (action.card !== state.setup?.card) return fail('wrongPhase');
-        if (!player.hand.includes(action.card)) return fail('notInHand');
+        if (!card) return fail('notInHand');
+        if (card.card !== state.setup?.card) return fail('wrongPhase');
         return canFound(state, action.player, action.pos);
       }
       if (state.turn.phase !== 'place') return fail('wrongPhase');
-      if (!player.hand.includes(action.card)) return fail('notInHand');
-      if (player.resources.ap < playApCost(action.card, player)) return fail('notEnoughAP');
-      return canPlace(state, action.player, action.card, action.pos);
+      if (!card) return fail('notInHand');
+      if (player.resources.ap < playApCost(card)) return fail('notEnoughAP');
+      return canPlace(state, action.player, card.card, action.pos);
+    }
     case 'draw':
       if (state.turn.phase !== 'place') return fail('wrongPhase');
       if (player.hand.length >= HAND_LIMIT) return fail('handFull');
@@ -181,13 +184,13 @@ export function validate(state: GameState, action: Action): Validation {
  * AP to play a card on top of its own cost: PLAY_AP_COST, +1 for every earlier play of the
  * same unit card this game (killed units return to hand, so each comeback gets dearer).
  */
-function playFee(card: string, player: Player): number {
-  return PLAY_AP_COST + (getCard(card).kind === 'unit' ? (player.played?.[card] ?? 0) : 0);
+function playFee(card: CardInstance): number {
+  return PLAY_AP_COST + (getCard(card.card).kind === 'unit' ? card.plays : 0);
 }
 
 /** Total AP needed to play a card from hand: the play fee plus any AP in the card's own cost. */
-export function playApCost(card: string, player: Player): number {
-  return playFee(card, player) + (getCard(card).cost?.ap ?? 0);
+export function playApCost(card: CardInstance): number {
+  return playFee(card) + (getCard(card.card).cost?.ap ?? 0);
 }
 
 function validateMove(state: GameState, a: Extract<Action, { type: 'move' }>): Validation {
@@ -218,27 +221,26 @@ export function apply(state: GameState, action: Action): ApplyResult {
 
   switch (action.type) {
     case 'place': {
+      const index = player.hand.findIndex((c) => c.uid === action.uid);
+      const [card] = player.hand.splice(index, 1) as [CardInstance];
+      const played = { ...card, plays: card.plays + 1 };
+      const placed = { type: 'placed', player: action.player, card: card.card, pos: action.pos, uid: card.uid } as const;
       if (next.turn.phase === 'setup') {
-        const uid = next.nextUid;
-        player.hand.splice(player.hand.indexOf(action.card), 1);
-        forcePlace(next, action.player, action.card, action.pos);
-        events.push({ type: 'placed', player: action.player, card: action.card, pos: action.pos, uid });
+        forcePlace(next, action.player, card.card, action.pos, false, played);
+        events.push(placed);
         advanceSetup(next, events);
         break;
       }
-      const uid = next.nextUid;
       const before = { ...player.resources };
-      player.hand.splice(player.hand.indexOf(action.card), 1);
-      player.resources.ap -= playFee(action.card, player);
-      if (getCard(action.card).kind === 'unit')
-        player.played = { ...player.played, [action.card]: (player.played?.[action.card] ?? 0) + 1 };
-      forcePlace(next, action.player, action.card, action.pos, true);
-      const replaced = getCard(action.card).upgrades;
-      if (replaced) player.hand.push(replaced);
+      player.resources.ap -= playFee(card);
+      // an upgrade (City) sends the replaced tile (Village) back to hand as the same card
+      const old = getCard(card.card).upgrades ? getTile(next, action.pos) : null;
+      forcePlace(next, action.player, card.card, action.pos, true, played);
+      if (old) player.hand.push({ uid: old.uid, card: old.card, plays: old.plays ?? 0 });
       const cost: Partial<Resources> = {};
       for (const r of RESOURCES) if (before[r] !== player.resources[r]) cost[r] = before[r] - player.resources[r];
       if (Object.keys(cost).length) events.push({ type: 'paid', player: action.player, cost });
-      events.push({ type: 'placed', player: action.player, card: action.card, pos: action.pos, uid });
+      events.push(placed);
       break;
     }
     case 'draw': {
@@ -462,10 +464,9 @@ export function hasMovesLeft(state: GameState, player: PlayerId): boolean {
 /** Can the player still draw, or play any card in their hand somewhere on the board? */
 export function hasPlaysLeft(state: GameState, player: PlayerId): boolean {
   if (validate(state, { type: 'draw', player }).ok) return true;
-  const hand = new Set(state.players.find((p) => p.id === player)?.hand ?? []);
-  for (const card of hand)
+  for (const { uid } of state.players.find((p) => p.id === player)?.hand ?? [])
     for (let y = 0; y < state.height; y++)
       for (let x = 0; x < state.width; x++)
-        if (validate(state, { type: 'place', player, card, pos: { x, y } }).ok) return true;
+        if (validate(state, { type: 'place', player, uid, pos: { x, y } }).ok) return true;
   return false;
 }

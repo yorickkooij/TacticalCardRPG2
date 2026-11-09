@@ -4,10 +4,10 @@ import type { Scenario } from '../src/core';
 import { SCENARIOS } from '../src/data/scenarios';
 import { emptyBoard4x4 } from '../src/data/scenarios/emptyBoard4x4';
 
-import { P1, P2 } from './helpers';
+import { P1, P2, handUid, names } from './helpers';
 
 const found = (s: ReturnType<typeof createScenarioGame>, player: number, x: number, y: number) =>
-  apply(s, { type: 'place', player, card: 'Village', pos: { x, y } });
+  apply(s, { type: 'place', player, uid: handUid(s, player, 'Village'), pos: { x, y } });
 
 describe('scenarios', () => {
   it('every registered scenario creates a valid game', () => {
@@ -25,7 +25,7 @@ describe('scenarios', () => {
     expect(s.turn.player).toBe(P1);
     expect(s.setup).toEqual({ card: 'Village', exclusiveQuadrants: true });
     expect(s.board.flat().every((t) => t === null)).toBe(true);
-    expect(s.players.every((p) => p.hand.length === 1 && p.hand[0] === 'Village')).toBe(true);
+    expect(s.players.every((p) => p.hand.length === 1 && p.hand[0]!.card === 'Village')).toBe(true);
   });
 
   it('preset tiles and an immediate start', () => {
@@ -78,17 +78,18 @@ describe('founding round', () => {
 
   it("a later player can't settle in an occupied quadrant", () => {
     const { state } = found(start(), P1, 0, 0);
-    const v = validate(state, { type: 'place', player: P2, card: 'Village', pos: { x: 1, y: 1 } });
+    const v = validate(state, { type: 'place', player: P2, uid: handUid(state, P2, 'Village'), pos: { x: 1, y: 1 } });
     expect(v).toEqual({ ok: false, reason: 'quadrantTaken' });
-    expect(validate(state, { type: 'place', player: P2, card: 'Village', pos: { x: 2, y: 1 } }).ok).toBe(true);
+    expect(validate(state, { type: 'place', player: P2, uid: handUid(state, P2, 'Village'), pos: { x: 2, y: 1 } }).ok).toBe(true);
   });
 
   it('only the founding card, no skipping, no other actions', () => {
     const s = start();
-    expect(validate(s, { type: 'place', player: P1, card: 'Fields', pos: { x: 0, y: 0 } }).ok).toBe(false);
+    s.players[0]!.hand.push({ uid: 999, card: 'Fields', plays: 0 });
+    expect(validate(s, { type: 'place', player: P1, uid: 999, pos: { x: 0, y: 0 } })).toEqual({ ok: false, reason: 'wrongPhase' });
     expect(validate(s, { type: 'endPhase', player: P1 }).ok).toBe(false);
     expect(validate(s, { type: 'draw', player: P1 }).ok).toBe(false);
-    expect(validate(s, { type: 'place', player: P2, card: 'Village', pos: { x: 3, y: 3 } })).toEqual({
+    expect(validate(s, { type: 'place', player: P2, uid: handUid(s, P2, 'Village'), pos: { x: 3, y: 3 } })).toEqual({
       ok: false,
       reason: 'notYourTurn',
     });
@@ -105,20 +106,20 @@ describe('founding round', () => {
 
   it('on odd boards nobody can found in the middle row or column', () => {
     const s = createGame({ width: 5, height: 5, seed: 1, setup: { card: 'Village', exclusiveQuadrants: true } });
-    const at = (x: number, y: number) => validate(s, { type: 'place', player: P1, card: 'Village', pos: { x, y } });
+    const at = (x: number, y: number) => validate(s, { type: 'place', player: P1, uid: handUid(s, P1, 'Village'), pos: { x, y } });
     expect(at(2, 0)).toEqual({ ok: false, reason: 'noQuadrant' });
     expect(at(4, 2)).toEqual({ ok: false, reason: 'noQuadrant' });
     expect(at(1, 1).ok).toBe(true);
     // without the quarter rule the middle is fine
     const free = createGame({ width: 5, height: 5, seed: 1, setup: { card: 'Village', exclusiveQuadrants: false } });
-    expect(validate(free, { type: 'place', player: P1, card: 'Village', pos: { x: 2, y: 0 } }).ok).toBe(true);
+    expect(validate(free, { type: 'place', player: P1, uid: handUid(free, P1, 'Village'), pos: { x: 2, y: 0 } }).ok).toBe(true);
   });
 
   it('the quadrant rule can be switched off', () => {
     const board = { ...emptyBoard4x4, width: 6, height: 6 }; // quarters of 3×3
     const s = createScenarioGame({ ...board, start: { type: 'found', exclusiveQuadrants: false } }, { seed: 1 });
     const { state } = found(s, P1, 0, 0);
-    expect(validate(state, { type: 'place', player: P2, card: 'Village', pos: { x: 2, y: 2 } }).ok).toBe(true);
+    expect(validate(state, { type: 'place', player: P2, uid: handUid(state, P2, 'Village'), pos: { x: 2, y: 2 } }).ok).toBe(true);
   });
 
   it('founded settlements may not share a side, but may touch corners', () => {
@@ -126,9 +127,9 @@ describe('founding round', () => {
     const s = createScenarioGame({ ...board, start: { type: 'found', exclusiveQuadrants: false } }, { seed: 1 });
     const { state } = found(s, P1, 2, 2);
     for (const pos of [{ x: 3, y: 2 }, { x: 2, y: 1 }])
-      expect(validate(state, { type: 'place', player: P2, card: 'Village', pos })).toEqual({ ok: false, reason: 'settlementTooClose' });
+      expect(validate(state, { type: 'place', player: P2, uid: handUid(state, P2, 'Village'), pos })).toEqual({ ok: false, reason: 'settlementTooClose' });
     for (const pos of [{ x: 3, y: 3 }, { x: 1, y: 1 }, { x: 4, y: 2 }])
-      expect(validate(state, { type: 'place', player: P2, card: 'Village', pos }).ok).toBe(true);
+      expect(validate(state, { type: 'place', player: P2, uid: handUid(state, P2, 'Village'), pos }).ok).toBe(true);
   });
 });
 
@@ -137,8 +138,8 @@ describe('scenario decks', () => {
     const s = createScenarioGame(emptyBoard4x4, { seed: 1 });
     for (const p of s.players) {
       expect(p.deck).toHaveLength(17);
-      expect(p.deck.filter((c) => ['Knight', 'Archer', 'Assassin'].includes(c))).toEqual([]);
+      expect(names(p.deck).filter((c) => ['Knight', 'Archer', 'Assassin'].includes(c))).toEqual([]);
     }
-    expect(s.players[0]!.deck).not.toEqual(s.players[1]!.deck); // shuffled per player
+    expect(names(s.players[0]!.deck)).not.toEqual(names(s.players[1]!.deck)); // shuffled per player
   });
 });

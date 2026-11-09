@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply, attackTargets, exchangeDamage, getTile, hasAdvantage, unitStats, validate, fortificationLeft } from '../src/core';
 import type { Action, GameEvent, GameState, Pos } from '../src/core';
-import { P1, P2, game, put, unitUid } from './helpers';
+import { P1, P2, game, put, unitUid, withHand } from './helpers';
 
 const A = { x: 2, y: 2 }; // attacker tile (P1)
 const D = { x: 3, y: 2 }; // defender tile (P2)
@@ -312,6 +312,29 @@ describe('killed units', () => {
     getTile(s0, D)!.units[0]!.damage = 2;
     const { state } = run(s0, attack(), hit(unitUid(s0, A, 'Archer'), unitUid(s0, D, 'Knight')));
     expect(getTile(state, D)!.units).toEqual([]);
-    expect(state.players[1]!.hand.at(-1)).toBe('Knight');
+    // the same card (same uid), so its play count comes back with it
+    expect(state.players[1]!.hand.at(-1)).toEqual({ uid: unitUid(s0, D, 'Knight'), card: 'Knight', plays: 0 });
+  });
+
+  it('a unit that dies and is replayed costs 1 AP more each time', () => {
+    let s = battle(['Village', 'Knight'], ['Village']);
+    withHand(s, P1, ['Archer']);
+    s.turn.phase = 'place';
+    const archer = s.players[0]!.hand[0]!.uid;
+    const place = (): Action => ({ type: 'place', player: P1, uid: archer, pos: A });
+    let r = run(s, place());
+    expect(r.events[0]).toMatchObject({ type: 'paid', cost: { ap: 1 } });
+    expect(unitUid(r.state, A, 'Archer')).toBe(archer); // on the board it keeps its card's uid
+    s = r.state;
+    s.turn.phase = 'move';
+    const knight = unitUid(s, A, 'Knight');
+    put(s, P2, D, 'Village', 'Assassin', 'Knight'); // Assassin 4+1+2 kills the Archer
+    getTile(s, A)!.units = getTile(s, A)!.units.filter((u) => u.uid !== knight);
+    r = run(s, attack(), hit(archer, unitUid(s, D, 'Assassin')));
+    expect(r.state.players[0]!.hand).toEqual([{ uid: archer, card: 'Archer', plays: 1 }]);
+    s = r.state;
+    s.turn.phase = 'place';
+    r = run(s, place());
+    expect(r.events[0]).toMatchObject({ type: 'paid', cost: { ap: 2 } });
   });
 });

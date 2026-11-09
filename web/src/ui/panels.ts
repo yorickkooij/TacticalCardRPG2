@@ -124,7 +124,7 @@ export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boole
 
   // XNA showed the back of the top card, so you can see what *kind* of card comes next.
   const top = p.deck.at(-1);
-  els.deckTop.src = top ? `/assets/cards/${BACKS[getCard(top).kind]}.png` : '/assets/cards/card_none.png';
+  els.deckTop.src = top ? `/assets/cards/${BACKS[getCard(top.card).kind]}.png` : '/assets/cards/card_none.png';
   const canDraw = validate(state, { type: 'draw', player: p.id });
   const nextDraw = drawCost(drawn);
   els.deck.disabled = busy || !canDraw.ok;
@@ -195,11 +195,11 @@ export function renderHand(
   const founding = state.turn.phase === 'setup';
   const placing = state.turn.phase === 'place';
   el.innerHTML = p.hand
-    .map((id, i) => {
-      const c = getCard(id);
+    .map((card, i) => {
+      const c = getCard(card.card);
       // Founding: only the setup card can be played, and it's free.
-      const isFoundingCard = founding && id === state.setup?.card;
-      const apCost = founding ? 0 : playApCost(id, p);
+      const isFoundingCard = founding && card.card === state.setup?.card;
+      const apCost = founding ? 0 : playApCost(card);
       const affordable = founding || (canAfford(p.resources, c) && p.resources.ap >= apCost);
       const disabled = founding ? !isFoundingCard : !placing || !affordable;
       const why = founding

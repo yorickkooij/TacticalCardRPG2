@@ -129,17 +129,26 @@ export interface CardDef {
 
 export type PlayerId = number;
 
+/**
+ * One physical card in a deck or hand. Played onto the board it keeps its uid (a unit's uid
+ * is its card's uid), so a killed unit returns to hand as the same card.
+ */
+export interface CardInstance {
+  uid: number;
+  /** Card id (CardDef.id). */
+  card: string;
+  /** Times this card has been played this game (each replay of a unit costs 1 AP more). */
+  plays: number;
+}
+
 export interface Player {
   id: PlayerId;
   name: string;
   color: string;
   resources: Resources;
-  /** Card ids; the last element is the top of the deck. */
-  deck: string[];
-  /** Card ids in hand. */
-  hand: string[];
-  /** Unit card id → times played this game (each replay costs 1 AP more). */
-  played?: Record<string, number>;
+  /** The last element is the top of the deck. */
+  deck: CardInstance[];
+  hand: CardInstance[];
   /** Out of the game (a lose condition hit them); their turns are skipped. */
   lost?: boolean;
 }
@@ -189,6 +198,8 @@ export interface UnitInstance {
   sprite: string;
   /** Damage taken; it stays until healed by a tile's regen. Defense left = derived max defense - damage. */
   damage: number;
+  /** Times its card has been played (carried back to hand when the unit dies). */
+  plays?: number;
   /** Movement points spent this turn (reset when its owner's turn starts). */
   moved?: number;
 }
@@ -208,6 +219,8 @@ export interface Tile {
   sprite: string;
   units: UnitInstance[];
   buildings: BuildingInstance[];
+  /** Times its card has been played (carried back to hand when a City replaces it). */
+  plays?: number;
   /** Fortification points the tile has lost (repaired by its regen at the start of the owner's turn). */
   fortificationDamage?: number;
 }

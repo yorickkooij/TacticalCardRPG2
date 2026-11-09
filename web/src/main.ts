@@ -1,6 +1,6 @@
 import { Application } from 'pixi.js';
 import { apply, attackTargets, createScenarioGame, getCard, getTile, groupAllowance, hasMovesLeft, hasPlaysLeft, movementLeft, routesFrom, validate } from './core';
-import type { Action, GameEvent, GameState, Player, PlayerId, Pos } from './core';
+import type { Action, CardInstance, GameEvent, GameState, Player, PlayerId, Pos } from './core';
 import { loadTextures } from './render/assets';
 import { BoardView, moveTargets } from './render/boardView';
 import type { MovePlan } from './render/boardView';
@@ -90,7 +90,7 @@ const combat = new CombatDialog($('combat'), {
 const active = (): Player => ui.game.players.find((p) => p.id === ui.game.turn.player)!;
 const playerName = (id: PlayerId) => ui.game.players.find((p) => p.id === id)?.name ?? `P${id}`;
 /** The hand card being played (selected, or being dragged). */
-const selectedCard = (): string | null => {
+const selectedCard = (): CardInstance | null => {
   const phase = ui.game.turn.phase;
   return ui.selectedIndex !== null && !ui.handHidden && (phase === 'place' || phase === 'setup')
     ? (active().hand[ui.selectedIndex] ?? null)
@@ -176,7 +176,7 @@ function renderInfo() {
   const card = hoverHandIndex !== null ? active().hand[hoverHandIndex] : undefined;
   const cardEl = card ? el.hand.querySelector<HTMLElement>(`.hand-card[data-index="${hoverHandIndex}"] .card`) : null;
   if (card && cardEl) {
-    hoverCard.show(`card:${hoverHandIndex}:${card}`, () => cardInfoHtml(card), cardEl.getBoundingClientRect(), 'above');
+    hoverCard.show(`card:${card.uid}`, () => cardInfoHtml(card.card), cardEl.getBoundingClientRect(), 'above');
     return;
   }
   // Board: the hovered tile, or the one pinned by clicking (also how touch screens see info).
@@ -371,8 +371,8 @@ async function dispatch(action: Action): Promise<boolean> {
   if (action.type === 'place') {
     // keep selecting the same card type if another copy is in hand (same player only: in the
     // founding round the turn passes on, and the next player picks their own card)
-    const card = action.card;
-    const idx = active().id === action.player ? active().hand.indexOf(card) : -1;
+    const card = events.find((e) => e.type === 'placed')?.card;
+    const idx = active().id === action.player ? active().hand.findIndex((c) => c.card === card) : -1;
     ui.selectedIndex = idx >= 0 ? idx : null;
     if (idx < 0) setStatus(null);
   } else if (action.type === 'move') {
@@ -501,7 +501,7 @@ function selectHandCard(index: number) {
   const card = selectedCard();
   if (card) {
     playSound('card', 0.4);
-    setStatus(`Playing <b>${escapeHtml(getCard(card).name)}</b> — click a highlighted spot.`);
+    setStatus(`Playing <b>${escapeHtml(getCard(card.card).name)}</b> — click a highlighted spot.`);
   } else setStatus(null);
   renderAll();
 }
@@ -532,7 +532,7 @@ const handDrag = new HandDrag({
       renderAll();
       return;
     }
-    const placed = await dispatch({ type: 'place', player: active().id, card, pos });
+    const placed = await dispatch({ type: 'place', player: active().id, uid: card.uid, pos });
     // A dropped card is done: don't keep the next copy selected as clicking does.
     ui.selectedIndex = null;
     if (!placed) renderAll();
@@ -549,7 +549,7 @@ function pressHandCard(index: number, e: PointerEvent) {
   handPressPointer = e.pointerType;
   if (ui.busy) return;
   const card = active().hand[index];
-  if (card) handDrag.press(index, e, dragGhostHtml(card));
+  if (card) handDrag.press(index, e, dragGhostHtml(card.card));
 }
 
 function cancelSelection() {
@@ -568,7 +568,7 @@ async function boardClick(pos: Pos) {
   if (ui.busy) return;
   const card = selectedCard();
   if (card) {
-    await dispatch({ type: 'place', player: active().id, card, pos });
+    await dispatch({ type: 'place', player: active().id, uid: card.uid, pos });
     return;
   }
 
@@ -628,8 +628,8 @@ function boardHover(pos: Pos | null) {
   }
   const card = selectedCard();
   if (card && pos) {
-    const v = validate(ui.game, { type: 'place', player: active().id, card, pos });
-    const name = escapeHtml(getCard(card).name);
+    const v = validate(ui.game, { type: 'place', player: active().id, uid: card.uid, pos });
+    const name = escapeHtml(getCard(card.card).name);
     if (v.ok) setStatus(`Play <b>${name}</b> at (${pos.x}, ${pos.y}).`);
     else setStatus(`Can't play ${name} here: ${REASON_TEXT[v.reason]}.`, 'error');
   }

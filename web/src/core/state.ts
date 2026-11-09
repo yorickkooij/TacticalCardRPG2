@@ -6,7 +6,7 @@ import { forcePlace } from './placement';
 import { createRng, shuffle } from './rng';
 import { STARTING_HAND } from './rules';
 import { DEFAULT_GOALS } from './goals';
-import type { GameState, Goals, Player, PresetTile, Resources, Scenario, SetupState } from './types';
+import type { CardInstance, GameState, Goals, Player, PresetTile, Resources, Scenario, SetupState } from './types';
 import { isTileKind } from './types';
 
 export const PLAYER_COLORS = ['#c83a22', '#2794a3', '#6d9e41', '#d9a521'] as const;
@@ -50,6 +50,11 @@ export function createGame(options: NewGameOptions = {}): GameState {
   for (const id of [...deckList, ...(options.startingHand ?? [])]) getCard(id); // validate ids
 
   let rng = createRng(options.seed ?? Date.now());
+  let nextUid = 1;
+  const instances = (cards: readonly string[]): CardInstance[] => cards.map((card) => ({ uid: nextUid++, card, plays: 0 }));
+  const setup = options.setup ?? null;
+  if (setup && !isTileKind(getCard(setup.card).kind)) throw new Error(`Setup card ${setup.card} must be a tile`);
+
   const players: Player[] = names.map((name, i) => {
     let deck: string[];
     [deck, rng] = shuffle(deckList, rng);
@@ -58,15 +63,11 @@ export function createGame(options: NewGameOptions = {}): GameState {
       name,
       color: PLAYER_COLORS[i] ?? '#888888',
       resources: { ...(options.startingResources ?? STARTING_RESOURCES) },
-      deck,
-      hand: [...(options.startingHand ?? STARTING_HAND)],
+      deck: instances(deck),
+      // The founding card is dealt into every hand and played from there like any other card.
+      hand: instances([...(options.startingHand ?? STARTING_HAND), ...(setup ? [setup.card] : [])]),
     };
   });
-
-  const setup = options.setup ?? null;
-  if (setup && !isTileKind(getCard(setup.card).kind)) throw new Error(`Setup card ${setup.card} must be a tile`);
-  // The founding card is dealt into every hand and played from there like any other card.
-  if (setup) for (const p of players) p.hand.push(setup.card);
 
   const state: GameState = {
     ...(options.scenario ? { scenario: options.scenario } : {}),
@@ -87,7 +88,7 @@ export function createGame(options: NewGameOptions = {}): GameState {
     goals: structuredClone(options.goals ?? { win: [], lose: [] }),
     holdTurns: {},
     outcome: null,
-    nextUid: 1,
+    nextUid,
     rng,
   };
 

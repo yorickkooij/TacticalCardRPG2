@@ -1,5 +1,5 @@
 import { createGame, forcePlace, getTile } from '../src/core';
-import type { GameState, PlayerId, Pos } from '../src/core';
+import type { CardInstance, GameState, PlayerId, Pos } from '../src/core';
 
 export const P1: PlayerId = 1;
 export const P2: PlayerId = 2;
@@ -21,11 +21,21 @@ export function put(state: GameState, owner: PlayerId | null, pos: Pos, tile: st
   return state;
 }
 
-/** Replace a player's hand (test setup). Mutates and returns `state`. */
+/** Replace a player's hand with fresh cards (test setup). Mutates and returns `state`. */
 export function withHand(state: GameState, player: PlayerId, cards: string[]): GameState {
-  state.players.find((p) => p.id === player)!.hand = [...cards];
+  state.players.find((p) => p.id === player)!.hand = cards.map((card) => ({ uid: state.nextUid++, card, plays: 0 }));
   return state;
 }
+
+/** uid of the first `card` in the player's hand. */
+export function handUid(state: GameState, player: PlayerId, card: string): number {
+  const c = state.players.find((p) => p.id === player)!.hand.find((h) => h.card === card);
+  if (!c) throw new Error(`No ${card} in P${player}'s hand`);
+  return c.uid;
+}
+
+/** Card ids of a hand or deck, for readable assertions. */
+export const names = (cards: readonly CardInstance[]): string[] => cards.map((c) => c.card);
 
 export function unitUid(state: GameState, pos: Pos, card: string): number {
   const unit = getTile(state, pos)?.units.find((u) => u.card === card);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BASE_AP, HAND_LIMIT, OPENING_DRAW, STARTING_RESOURCES, apply, createGame, hasPlaysLeft, validate } from '../src/core';
 import type { Action, GameEvent, GameState } from '../src/core';
 import { STARTER_DECK, expandDeck } from '../src/data/decks';
-import { P1, P2, TEST_PURSE, game, put, withHand } from './helpers';
+import { P1, P2, TEST_PURSE, game, put, withHand, handUid, names } from './helpers';
 
 const types = (events: GameEvent[]) => events.map((e) => e.type);
 const run = (s: GameState, ...actions: Action[]) => actions.reduce((st, a) => apply(st, a).state, s);
@@ -26,16 +26,16 @@ describe('new game', () => {
     const s = game();
     const expected = expandDeck(STARTER_DECK).sort();
     for (const p of s.players) {
-      expect(p.hand[0]).toBe('Village');
-      expect([...p.deck, ...p.hand.slice(1)].sort()).toEqual(expected);
+      expect(p.hand[0]!.card).toBe('Village');
+      expect(names([...p.deck, ...p.hand.slice(1)]).sort()).toEqual(expected);
     }
-    expect(s.players[0]!.deck).not.toEqual(s.players[1]!.deck);
+    expect(names(s.players[0]!.deck)).not.toEqual(names(s.players[1]!.deck));
   });
 
   it(`the first turn opens with ${OPENING_DRAW} free cards drawn`, () => {
     const s = game();
     expect(s.players[0]!.hand).toHaveLength(1 + OPENING_DRAW);
-    expect(s.players[1]!.hand).toEqual(['Village']); // P2 draws when their turn starts
+    expect(names(s.players[1]!.hand)).toEqual(['Village']); // P2 draws when their turn starts
     expect(s.turn.drawn).toBe(0); // the turn's first paid draw is still free
 
     const r = apply(run(s, end(P1)), end(P1));
@@ -50,13 +50,13 @@ describe('new game', () => {
 
   it('the opening draw stops at the deck size', () => {
     const s = createGame({ seed: 1, deck: ['Fields'] });
-    expect(s.players[0]!.hand).toEqual(['Village', 'Fields']);
+    expect(names(s.players[0]!.hand)).toEqual(['Village', 'Fields']);
     expect(s.players[0]!.deck).toEqual([]);
   });
 
   it('shuffling is deterministic per seed', () => {
     expect(createGame({ seed: 7 }).players[0]!.deck).toEqual(createGame({ seed: 7 }).players[0]!.deck);
-    expect(createGame({ seed: 7 }).players[0]!.deck).not.toEqual(createGame({ seed: 8 }).players[0]!.deck);
+    expect(names(createGame({ seed: 7 }).players[0]!.deck)).not.toEqual(names(createGame({ seed: 8 }).players[0]!.deck));
   });
 
   it('rejects unknown cards in a custom deck', () => {
@@ -69,7 +69,7 @@ describe('turn order and phases', () => {
     const s = game();
     expect(validate(s, draw(P2))).toEqual({ ok: false, reason: 'notYourTurn' });
     expect(validate(s, end(P2))).toEqual({ ok: false, reason: 'notYourTurn' });
-    expect(validate(s, { type: 'place', player: P2, card: 'Village', pos: { x: 0, y: 0 } })).toEqual({
+    expect(validate(s, { type: 'place', player: P2, uid: handUid(s, P2, 'Village'), pos: { x: 0, y: 0 } })).toEqual({
       ok: false,
       reason: 'notYourTurn',
     });
@@ -90,7 +90,7 @@ describe('turn order and phases', () => {
   it('cards cannot be placed or drawn during the move phase', () => {
     const s = run(game(), end(P1));
     expect(validate(s, draw(P1))).toEqual({ ok: false, reason: 'wrongPhase' });
-    expect(validate(s, { type: 'place', player: P1, card: 'Village', pos: { x: 0, y: 0 } })).toEqual({
+    expect(validate(s, { type: 'place', player: P1, uid: handUid(s, P1, 'Village'), pos: { x: 0, y: 0 } })).toEqual({
       ok: false,
       reason: 'wrongPhase',
     });
@@ -170,20 +170,20 @@ describe('a short game', () => {
     });
     s = run(
       s,
-      { type: 'place', player: P1, card: 'Village', pos: { x: 1, y: 1 } },
-      { type: 'place', player: P2, card: 'Village', pos: { x: 6, y: 4 } },
+      { type: 'place', player: P1, uid: handUid(s, P1, 'Village'), pos: { x: 1, y: 1 } },
+      { type: 'place', player: P2, uid: handUid(s, P2, 'Village'), pos: { x: 6, y: 4 } },
     );
     // P1's first turn: the Village yields 3 AP
     expect(s.turn).toMatchObject({ player: P1, phase: 'place', round: 1 });
     expect(s.players[0]!.resources).toEqual({ ...STARTING_RESOURCES, ap: BASE_AP + 3 });
-    expect(s.players[0]!.hand).toEqual(['Fields', 'Fields', 'Fields']); // the free opening draw
-    s = run(s, draw(P1), { type: 'place', player: P1, card: 'Fields', pos: { x: 2, y: 1 } }); // 0 + 1 AP
+    expect(names(s.players[0]!.hand)).toEqual(['Fields', 'Fields', 'Fields']); // the free opening draw
+    s = run(s, draw(P1), { type: 'place', player: P1, uid: handUid(s, P1, 'Fields'), pos: { x: 2, y: 1 } }); // 0 + 1 AP
     expect(s.players[0]!.resources.ap).toBe(BASE_AP + 2);
     s = run(s, end(P1), end(P1), end(P2), end(P2));
     // P1's second turn: Village (3 AP) + Fields (1 food, 1 wood); last turn's leftover AP expired
     expect(s.turn).toMatchObject({ player: P1, round: 2 });
     expect(s.players[0]!.resources).toEqual({ food: 4, wood: 3, metal: 1, ap: BASE_AP + 3 });
-    expect(s.players[0]!.hand).toEqual(['Fields', 'Fields', 'Fields']);
+    expect(names(s.players[0]!.hand)).toEqual(['Fields', 'Fields', 'Fields']);
     expect(s.players[1]!.resources.ap).toBe(0);
   });
 });
@@ -195,7 +195,7 @@ describe('shuffling the deck', () => {
     const s0 = game();
     const { state, events } = apply(s0, shuffle(P1));
     expect(state.players[0]!.resources.ap).toBe(TEST_PURSE.ap);
-    expect([...state.players[0]!.deck].sort()).toEqual([...s0.players[0]!.deck].sort());
+    expect(names(state.players[0]!.deck).sort()).toEqual(names(s0.players[0]!.deck).sort());
     expect(state.players[0]!.deck).not.toEqual(s0.players[0]!.deck);
     expect(types(events)).toEqual(['shuffled']);
   });
@@ -220,7 +220,7 @@ describe('shuffling the deck', () => {
 describe('playing a card costs AP', () => {
   it('1 AP on top of the card cost', () => {
     const s0 = game();
-    const { state, events } = apply(s0, { type: 'place', player: P1, card: 'Village', pos: { x: 0, y: 0 } });
+    const { state, events } = apply(s0, { type: 'place', player: P1, uid: handUid(s0, P1, 'Village'), pos: { x: 0, y: 0 } });
     expect(state.players[0]!.resources.ap).toBe(TEST_PURSE.ap - 1);
     expect(events[0]).toEqual({ type: 'paid', player: P1, cost: { food: 2, wood: 2, ap: 1 } });
   });
@@ -228,7 +228,7 @@ describe('playing a card costs AP', () => {
   it('cannot play without AP', () => {
     const s = game();
     s.players[0]!.resources.ap = 0;
-    expect(validate(s, { type: 'place', player: P1, card: 'Village', pos: { x: 0, y: 0 } })).toEqual({
+    expect(validate(s, { type: 'place', player: P1, uid: handUid(s, P1, 'Village'), pos: { x: 0, y: 0 } })).toEqual({
       ok: false,
       reason: 'notEnoughAP',
     });
