@@ -1,0 +1,820 @@
+/*
+ * Game screen layout, after the XNA CardsUI / PlayerInfoTab / InfoWindow arrangement:
+ *
+ *   ┌ player tabs (hanging) ─────────┬ info column ┐
+ *   │                                │ title/menu  │
+ *   │            board               │ turn        │
+ *   │                                │ tile/card   │
+ *   ├ deck ┬ hand ───────────────────┤ log         │
+ *   └──────┴────────────────────────┴─────────────┘
+ *
+ * The hand bar is raised during placement and drops out of view otherwise (XNA ShowHand).
+ */
+
+:root {
+  --card: calc(128 * var(--art)); /* hand cards at 2× (XNA drew the hand at zoom = 128 / 64) */
+  --side: clamp(280px, 24vw, 340px);
+  --ease: cubic-bezier(0.55, 0, 0.75, 0.3); /* ~ XNA Easing.EaseIn(Quadratic/Cubic) */
+}
+
+body.game {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.screen {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'tabs side'
+    'field side'
+    'hand side';
+  column-gap: 8px;
+  padding: 0 8px;
+}
+
+/* ------------------------------------------------------------------ player tabs */
+
+.tabs {
+  grid-area: tabs;
+  display: flex;
+  gap: 12px;
+  padding: 0 8px;
+  align-items: flex-start;
+}
+
+.tab {
+  /* the top border sits above the screen edge, so the tab hangs from the top */
+  margin-top: calc(-1 * var(--frame));
+  display: grid;
+  grid-template-columns: auto auto auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 0 4px 2px;
+}
+
+/* The active player's whole tab is outlined in their colour (whole device pixels, like the art). */
+.tab.active {
+  outline: calc(2 * var(--u)) solid var(--pc);
+}
+
+/* 76×76 mugshot at 1×. Only the active player's is in colour. */
+.tab .portrait {
+  width: calc(76 * var(--art));
+  height: calc(76 * var(--art));
+  image-rendering: pixelated;
+  filter: grayscale(1) brightness(0.8);
+  transition: filter 0.4s;
+}
+
+.tab.active .portrait {
+  filter: none;
+}
+
+.tab .who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.tab .who .turn-marker {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.tab .cards {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 2×2 grid; each cell: name on top, icon + amount below */
+.tab .resources {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 12px;
+}
+
+.tab .res-cell {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+  cursor: help;
+}
+
+.tab .res-name {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tab .res-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+}
+
+/* ------------------------------------------------------------------ field */
+
+.field {
+  grid-area: field;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 6px 0;
+}
+
+.board-frame {
+  display: inline-block;
+  position: relative;
+  max-width: 100%;
+  line-height: 0;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3);
+}
+
+.board-frame canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.board-frame .banner {
+  line-height: normal;
+}
+
+/* ------------------------------------------------------------------ hand bar */
+
+.hand-bar {
+  grid-area: hand;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  transition: transform 0.6s var(--ease);
+}
+
+/* lowered: just the window tops peek out (XNA moved the hand off-screen) */
+.hand-bar.lowered {
+  transform: translateY(calc(100% - var(--frame) - 22px));
+}
+
+.deck-window {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+}
+
+.deck-label {
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.2;
+  min-height: 2.4em;
+}
+
+/* the deck is the card stack itself, not a wooden button */
+button.deck {
+  border: 0;
+  border-image: none;
+  background: none;
+  padding: 0;
+  margin-top: 6px;
+}
+
+.deck-stack {
+  display: block;
+  position: relative;
+  width: var(--card);
+  height: var(--card);
+}
+
+.deck-stack img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  /* XNA drew up to 10 backs, each 3px higher: fake the stack with offset edges */
+  box-shadow:
+    0 3px 0 -1px #1e1610,
+    0 6px 0 -2px #3a2221,
+    0 9px 0 -3px #1e1610;
+}
+
+button.deck:hover:not(:disabled) .deck-stack img {
+  transform: translateY(-3px);
+}
+
+button.deck.pulse .deck-stack img {
+  animation: deckpulse 1.6s ease-in-out infinite;
+}
+
+@keyframes deckpulse {
+  0%,
+  100% {
+    outline: 2px solid rgba(255, 220, 60, 0.6);
+  }
+  50% {
+    outline: 3px solid rgba(255, 220, 60, 1);
+  }
+}
+
+.hand-window {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hand-title {
+  margin: 0;
+  font-size: 15px;
+  height: 22px;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hand-cards {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 14px 4px 4px; /* room for the lifted card */
+  min-height: calc(var(--card) + 40px);
+  align-items: flex-end;
+}
+
+.hand-cards .hint {
+  align-self: center;
+}
+
+/* ------------------------------------------------------------------ cards drawn in the DOM (same layout as cardView.ts) */
+
+.card {
+  position: relative;
+  display: block;
+  width: var(--card);
+  height: var(--card);
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  flex: none;
+}
+
+.card .art {
+  position: absolute;
+  left: 12.5%; /* 8/64 */
+  top: 40.625%; /* 26/64 */
+  width: 75%; /* 48/64 */
+  height: 46.875%; /* 30/64 */
+  image-rendering: pixelated;
+}
+
+.card .name {
+  position: absolute;
+  left: 12.5%;
+  right: 12.5%;
+  top: 10%;
+  text-align: center;
+  font-size: calc(var(--card) * 0.13);
+  line-height: 1.1;
+  color: #1e1610;
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+}
+
+button.hand-card {
+  border: 0;
+  border-image: none;
+  background: none;
+  padding: 0;
+  text-shadow: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: transform 0.12s ease-out;
+}
+
+button.hand-card:hover:not(:disabled) {
+  border-image: none;
+  transform: translateY(-8px);
+}
+
+button.hand-card.selected {
+  border-image: none;
+  outline: none;
+  transform: translateY(-14px);
+}
+
+button.hand-card.selected .card {
+  outline: 3px solid #99d9ea;
+  outline-offset: 1px;
+}
+
+button.hand-card:disabled {
+  filter: grayscale(0.8) brightness(0.7);
+}
+
+.hand-card .cost {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--text);
+  text-shadow: 0 1px 0 var(--wood-dark);
+}
+
+.hand-card .cost .res {
+  margin: 0;
+}
+
+.free {
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------ info column */
+
+.sidebar {
+  grid-area: side;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+
+.side-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 6px;
+  padding: 0 2px;
+}
+
+.side-head button,
+.side-head a {
+  white-space: nowrap;
+}
+
+.side-head h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.side-head .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 100%; /* below the title, as wide as the column */
+  min-width: 0;
+}
+
+/* the scenario picker gets a row of its own above New game / Cards, so long names fit */
+.side-head .actions select {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.side-head button {
+  font-size: 13px;
+  padding: 0 4px;
+}
+
+.gallery-link {
+  font-size: 13px;
+}
+
+.panel-section {
+  padding: 0 4px;
+}
+
+.sidebar h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.sidebar h3 {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.turn-panel .primary {
+  margin: 4px 0;
+}
+
+.status {
+  margin: 4px 0;
+  min-height: 2.5em;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.status.error {
+  color: #ff9a80;
+}
+
+.selection-panel {
+  flex: none;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.log {
+  flex: 1;
+  min-height: 80px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 4px 0 20px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #5b4a36;
+}
+
+/* ------------------------------------------------------------------ small screens: stack and scroll */
+
+@media (max-width: 760px) {
+  body.game {
+    height: auto;
+    overflow: auto;
+  }
+  .screen {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas: 'tabs' 'field' 'hand' 'side';
+    /* every panel touches its neighbours and the screen edges: no space to spare */
+    padding: 0;
+    gap: 0;
+  }
+  .tabs {
+    padding: 0;
+    gap: 0;
+  }
+  .tab {
+    margin-top: 0;
+    transform: none;
+    flex: 1;
+    max-width: 100%;
+  }
+  .field {
+    padding: 0;
+  }
+  /* the board panel spans the full width; the board is centred inside it */
+  .field {
+    place-items: stretch;
+  }
+  .board-frame {
+    display: block;
+    box-shadow: none;
+  }
+  .board-frame canvas {
+    margin: 0 auto;
+  }
+  /* deck and hand cards at 1× art (64 px) instead of 2×, keeping whole art pixels */
+  .hand-bar {
+    gap: 0;
+    --card: calc(64 * var(--art));
+  }
+  /* row 1: deck (top-aligned) with "Deck: n" and the draw cost in a column to its right;
+     row 2: Shuffle, centred */
+  .deck-window {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: start;
+    justify-items: start;
+    column-gap: 4px;
+    row-gap: 4px;
+    padding-top: 8px; /* same as the hand cards, so deck and hand line up */
+  }
+  .deck-window button.deck {
+    margin-top: 0;
+  }
+  .deck-window .deck-label {
+    min-height: 0;
+    text-align: left;
+  }
+  .deck-window .shuffle {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+  .deck-cost {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  /* the dragged card matches the hand cards (it lives on <body>, outside .hand-bar) */
+  .drag-ghost {
+    --card: calc(64 * var(--art));
+  }
+  .hand-bar .hand-cards {
+    gap: 4px;
+    padding-top: 8px;
+  }
+  .sidebar {
+    padding: 0;
+    gap: 0;
+  }
+  /* only the player whose turn it is gets a tab */
+  .tab:not(.active) {
+    display: none;
+  }
+  .hand-bar.lowered {
+    transform: none;
+    opacity: 0.6;
+  }
+}
+
+/* ------------------------------------------------------------------ card details in the info column */
+
+.card-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  --card: calc(128 * var(--art));
+}
+
+.card-detail .card {
+  align-self: center;
+}
+
+.card-text {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.card-text h2 {
+  font-size: 16px;
+  margin: 0 0 2px;
+}
+
+.card-text .kind,
+.card-text .label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.card-text .kind {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.card-text p {
+  margin: 6px 0;
+}
+
+.card-text .stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  margin: 3px 0;
+}
+
+.card-text .stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.card-text .stat img {
+  width: calc(32 * var(--art));
+  height: calc(32 * var(--art));
+  image-rendering: pixelated;
+}
+
+/* ------------------------------------------------------------------ hover window (XNA Tooltip, paper frame) */
+
+.hover-card {
+  position: fixed;
+  z-index: 12;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 0 4px;
+  pointer-events: none;
+  border-style: solid;
+  border-width: var(--frame);
+  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--frame) repeat;
+  image-rendering: pixelated;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.3;
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.35));
+}
+
+.hover-card[hidden] {
+  display: none;
+}
+
+/* ink colours on paper (the same markup is light-on-wood elsewhere) */
+.hover-card .hint,
+.hover-card .label,
+.hover-card h3,
+.hover-card .card-text .kind,
+.hover-card .card-text .label {
+  color: #7a6040;
+}
+
+.hover-card .effects li,
+.hover-card .bonus {
+  color: #3f6b21;
+}
+
+.hover-card h3 {
+  margin: 8px 0 3px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.hover-card .card-detail {
+  flex-direction: row;
+  align-items: flex-start;
+  --card: calc(128 * var(--art));
+  width: 300px;
+  max-width: 100%;
+}
+
+.hover-card .card-detail .card {
+  align-self: flex-start;
+}
+
+.hover-card .card-text {
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------------ shuffle button under the deck */
+
+.deck-window .shuffle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+
+/* ------------------------------------------------------------------ objectives */
+
+.goals h3 {
+  margin: 6px 0 2px;
+}
+
+.goal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.goal-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.goal-list li::before {
+  content: '◆';
+  margin-right: 4px;
+}
+
+.goal-list.win li::before {
+  color: var(--accent);
+}
+
+.goal-list.lose li::before {
+  color: #ff9a80;
+}
+
+.goal-list li > span:first-child {
+  flex: 1;
+}
+
+.goal-list .progress {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ game over */
+
+.gameover {
+  z-index: 30;
+  background: rgba(16, 24, 31, 0.8);
+}
+
+.gameover ul {
+  list-style: none;
+  padding: 0;
+}
+
+.gameover-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.gameover-actions button.primary {
+  width: auto;
+}
+
+/* ------------------------------------------------------------------ dragging hand cards */
+
+/* Horizontal swipes still scroll the hand on touch screens; anything else becomes a drag. */
+button.hand-card {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button.hand-card:not(:disabled) {
+  touch-action: pan-x;
+  cursor: grab;
+}
+
+button.hand-card.dragging {
+  opacity: 0.35;
+}
+
+.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.35));
+  cursor: grabbing;
+}
+
+/* movement points in unit rows */
+.stats .mp {
+  margin-left: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* "draw: [icon] n" and "Shuffle [icon] n": centre the text on the icon, no trailing gap */
+.deck-cost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: calc(32 * var(--art));
+}
+.deck-cost .res:last-child,
+.deck-window .shuffle .res:last-child {
+  margin-right: 0;
+}
+
+/* "Your next harvest: [icon] n [icon] n": centre the text on the icons */
+#harvest-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+#harvest-preview .res {
+  margin-right: 0;
+}
+
+/* ------------------------------------------------------------------ "nothing left to do" toast on the board */
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  line-height: normal;
+  font-size: 14px;
+  white-space: nowrap;
+  animation: toast-in 0.25s ease-out;
+}
+.toast[hidden] {
+  display: none;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}

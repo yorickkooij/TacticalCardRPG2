@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tactical Card RPG</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/frames.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Tactical Card RPG <span class="tag">card gallery · <a href="/">sandbox</a></span></h1>
+      <label>
+        Scale
+        <select id="scale">
+          <option value="1">1×</option>
+          <option value="2" selected>2×</option>
+          <option value="3">3×</option>
+          <option value="4">4×</option>
+        </select>
+      </label>
+    </header>
+    <main id="stage"></main>
+    <div id="tooltip" class="tooltip" hidden></div>
+    <script type="module" src="/src/gallery.ts"></script>
+  </body>
+</html>

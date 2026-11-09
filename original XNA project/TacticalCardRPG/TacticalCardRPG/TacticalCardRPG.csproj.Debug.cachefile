@@ -1,0 +1,117 @@
+Content\emptyspot.xnb
+Content\Cards\Village.xnb
+Content\Cards\Fields.xnb
+Content\selection.xnb
+Content\cursor_old.xnb
+Content\Cards\Road.xnb
+Content\tile blue.xnb
+Content\tile white.xnb
+Content\UI\box_wood.xnb
+Content\UI\box_wood_buttons.xnb
+Content\hover.xnb
+Content\selected.xnb
+Content\UI\ui_slider.xnb
+Content\Cards\Harbour.xnb
+Content\Cards\Inn.xnb
+Content\Cards\card_building.xnb
+Content\Cards\card_building_back.xnb
+Content\Cards\Lake.xnb
+Content\Cards\Ocean.xnb
+Content\Cards\Church.xnb
+Content\Cards\School.xnb
+Content\Cards\card_school_2.xnb
+Content\Cards\Castle.xnb
+Content\Cards\Mountains.xnb
+Content\UI\box_wood_bar.xnb
+Content\Cards\Archer.xnb
+Content\Cards\Knight.xnb
+Content\Cards\card_unit.xnb
+Content\Cards\card_unit_back.xnb
+Content\Cards\card_manmade.xnb
+Content\Cards\card_closed_manmade.xnb
+Content\Cards\card_nature.xnb
+Content\Cards\card_closed_nature.xnb
+Content\fightblueback.xnb
+Content\fightredback.xnb
+Content\icon_melee.xnb
+Content\icon_ranged.xnb
+Content\icon_stealth.xnb
+Content\UI\box_text.xnb
+Content\UI\buttons_wood.xnb
+Content\Cards\card_none.xnb
+Content\UI\buttonhighlights.xnb
+Content\symbol_minus.xnb
+Content\symbol_plus.xnb
+Content\UI\button_arrow.xnb
+Content\StatsEditor\bluedot.xnb
+Content\StatsEditor\greendot.xnb
+Content\StatsEditor\black.xnb
+Content\StatsEditor\blue.xnb
+Content\StatsEditor\green.xnb
+Content\StatsEditor\red.xnb
+Content\StatsEditor\reddot.xnb
+Content\UI\white.xnb
+Content\Cards\Jester.xnb
+Content\icon_health.xnb
+Content\Cards\card_unit_attack.xnb
+Content\icon_health_small.xnb
+Content\icon_melee_small.xnb
+Content\icon_ranged_small.xnb
+Content\icon_stealth_small.xnb
+Content\Effects\Slash1.xnb
+Content\Effects\Slash2.xnb
+Content\Effects\Slash3.xnb
+Content\Effects\hitbyarrow.xnb
+Content\Effects\fade.xnb
+Content\Effects\hitbystealth.xnb
+Content\Effects\clash.xnb
+Content\Cards\Volcano.xnb
+Content\Cards\Farmer.xnb
+Content\hover_attack.xnb
+Content\hover_move.xnb
+Content\selection_trail.xnb
+Content\cursor.xnb
+Content\UI\tooltip.xnb
+Content\icon_buildings.xnb
+Content\icon_food.xnb
+Content\icon_metal.xnb
+Content\icon_units.xnb
+Content\icon_wood.xnb
+Content\icon_melee2.xnb
+Content\icon_ranged2.xnb
+Content\icon_stealth2.xnb
+Content\icon_AP.xnb
+Content\icon_health2.xnb
+Content\Cards\Assassin.xnb
+Content\Cards\Archer_female.xnb
+Content\Cards\Lumberjack.xnb
+Content\Cards\Miner.xnb
+Content\Cards\Miner_female.xnb
+Content\Cards\Forest.xnb
+Content\Cards\Lumberjack_female.xnb
+Content\UI\outlines.xnb
+Content\UI\outlines_filled.xnb
+Content\Effects\foil texture.xnb
+Content\Effects\holo.xnb
+Content\Effects\reverse holo.xnb
+Content\Mugshots\earl_1.xnb
+Content\Mapeditor crap\bluesquare.xnb
+Content\Mapeditor crap\greensquare.xnb
+Content\Mapeditor crap\redsquare.xnb
+Content\Mapeditor crap\whitesquare.xnb
+Content\Mapeditor crap\yellowsquare.xnb
+Content\cardfont1.xnb
+Content\descriptionfont.xnb
+Content\font1.xnb
+Content\DrawWithColor.xnb
+Content\ScissorRectShader.xnb
+Content\Effects\hq2x.xnb
+Content\Effects\Foil.xnb
+Content\Effects\Holo PixelShader.xnb
+Content\Music\lucmusic.xnb
+Content\Sound\swords.xnb
+Content\Sound\card.xnb
+Content\Sound\letter.xnb
+Content\cardDef.xnb
+Content\Music\lucmusic.wma
+Content\cardDef.xml

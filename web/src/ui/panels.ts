@@ -1,0 +1,332 @@
+import {
+  BASE_AP,
+  HAND_LIMIT,
+  PLAY_AP_COST,
+  RESOURCES,
+  canAfford,
+  drawCost,
+  shuffleCost,
+  playApCost,
+  getCard,
+  getTile,
+  harvestTotal,
+  fortificationLeft,
+  hasMovesLeft,
+  movementLeft,
+  movementOf,
+  tileStats,
+  unitStats,
+  validate,
+} from '../core';
+import type { CardKind, GameState, Player, Pos, Resources } from '../core';
+import { RESOURCE_ICON } from '../render/assets';
+import { cardHtml } from './cardHtml';
+import { cardTooltipHtml } from './cardTooltip';
+import { goalsHtml, outcomeText } from './goalsText';
+import { REASON_TEXT, RESOURCE_HINT, RESOURCE_NAME, escapeHtml, icon } from './text';
+
+/** A cost: its non-zero resources, or "free" when there are none. */
+function costHtml(cost: Partial<Resources> | undefined): string {
+  return resourceList(cost, '<span class="free">free</span>');
+}
+
+function resourceList(r: Partial<Resources> | undefined, empty = ''): string {
+  const parts = RESOURCES.filter((k) => (r?.[k] ?? 0) !== 0).map(
+    (k) => `<span class="res">${icon(RESOURCE_ICON[k], k)}${r![k]}</span>`,
+  );
+  return parts.length ? parts.join('') : empty;
+}
+
+const activePlayer = (s: GameState): Player => s.players.find((p) => p.id === s.turn.player)!;
+
+// ------------------------------------------------------------------ player tabs (XNA PlayerInfoTab)
+
+/** `shown` lets the resource numbers lag behind the real state while a harvest animates. */
+export function renderPlayers(el: HTMLElement, state: GameState, shown: GameState = state) {
+  el.innerHTML = state.players
+    .map((p) => {
+      const res = shown.players.find((x) => x.id === p.id)!.resources;
+      const active = p.id === state.turn.player;
+      return `
+      <div class="tab ${active ? 'active' : ''}" style="--pc:${p.color}" ${active ? 'aria-current="true"' : ''}>
+        <img class="portrait" src="/assets/mugshots/earl_1.png" alt="">
+        <span class="who">
+          <span class="chip">${escapeHtml(p.name)}</span>
+          ${active ? '<span class="turn-marker">◆ turn</span>' : ''}
+          <span class="cards" title="Cards left in your deck">Deck ${p.deck.length}</span>
+          <span class="cards" title="Cards in your hand">Hand ${p.hand.length}</span>
+        </span>
+        <span class="resources">${RESOURCES.map(
+          (r) => `<span class="res-cell" data-res="${r}" title="${escapeHtml(RESOURCE_HINT[r])}">
+            <span class="res-name">${RESOURCE_NAME[r]}</span>
+            <span class="res-value">${icon(RESOURCE_ICON[r], RESOURCE_NAME[r])}<b>${res[r]}</b></span>
+          </span>`,
+        ).join('')}</span>
+      </div>`;
+    })
+    .join('');
+}
+
+// ------------------------------------------------------------------ turn panel
+
+const BACKS: Record<CardKind, string> = {
+  environment: 'card_closed_nature',
+  settlement: 'card_closed_manmade',
+  building: 'card_building_back',
+  unit: 'card_unit_back',
+};
+
+export interface TurnPanelEls {
+  title: HTMLElement;
+  phases: HTMLElement;
+  deck: HTMLButtonElement;
+  deckTop: HTMLImageElement;
+  deckLabel: HTMLElement;
+  shuffle: HTMLButtonElement;
+  help: HTMLElement;
+  endPhase: HTMLButtonElement;
+  harvestPreview: HTMLElement;
+  goals: HTMLElement;
+}
+
+export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boolean) {
+  const p = activePlayer(state);
+  const { phase, round, drawn } = state.turn;
+  const setup = phase === 'setup';
+  els.goals.innerHTML = goalsHtml(state, p.id);
+  if (state.outcome) {
+    const { title } = outcomeText(state, state.outcome);
+    els.title.textContent = `Game over · ${title}`;
+    els.help.textContent = 'Start a new game from the menu above.';
+    els.endPhase.textContent = 'Game over';
+    els.endPhase.disabled = true;
+    els.deck.disabled = true;
+    els.deck.classList.remove('pulse');
+    els.shuffle.disabled = true;
+    return;
+  }
+  els.title.innerHTML = setup
+    ? `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(p.name)} founds <span class="hint">· setup</span>`
+    : `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(p.name)}'s turn <span class="hint">· round ${round}</span>`;
+  els.phases.querySelectorAll<HTMLElement>('li').forEach((li) => {
+    const ph = li.dataset.phase;
+    li.classList.toggle('current', ph === phase);
+    li.classList.toggle('done', !setup && (ph === 'harvest' || (ph === 'place' && phase === 'move')));
+  });
+
+  // XNA showed the back of the top card, so you can see what *kind* of card comes next.
+  const top = p.deck.at(-1);
+  els.deckTop.src = top ? `/assets/cards/${BACKS[getCard(top).kind]}.png` : '/assets/cards/card_none.png';
+  const canDraw = validate(state, { type: 'draw', player: p.id });
+  const nextDraw = drawCost(drawn);
+  els.deck.disabled = busy || !canDraw.ok;
+  els.deck.classList.toggle('pulse', canDraw.ok && !busy && drawn === 0);
+  els.deck.title = canDraw.ok
+    ? `Draw a card${nextDraw ? ` for ${nextDraw} AP` : ' (free)'}; each further draw this turn costs 1 AP more`
+    : `Can't draw: ${REASON_TEXT[canDraw.reason]}`;
+  els.deckLabel.innerHTML = `Deck: ${p.deck.length}<br><span class="hint deck-cost">${
+    phase === 'place' ? `draw: ${costHtml({ ap: nextDraw })}` : '—'
+  }</span>`;
+  const canShuffle = validate(state, { type: 'shuffle', player: p.id });
+  els.shuffle.disabled = busy || !canShuffle.ok;
+  els.shuffle.innerHTML = `Shuffle ${costHtml({ ap: shuffleCost(state.turn.shuffled) })}`;
+
+  if (setup) {
+    const card = getCard(state.setup!.card).name;
+    els.help.textContent = `Before the game starts, each player places a free ${card} on an empty spot.${
+      state.setup!.exclusiveQuadrants && state.players.length > 1
+        ? ` Only one player may settle in each quarter of the board.${state.width % 2 || state.height % 2 ? ' The shaded middle belongs to no quarter.' : ''}`
+        : ''
+    }`;
+    els.endPhase.textContent = `Place your ${card} first`;
+  } else if (phase === 'place') {
+    els.help.textContent =
+      p.hand.length >= HAND_LIMIT
+        ? `Hand full (${HAND_LIMIT}). Play cards from your hand onto the board.`
+        : `Your first draw each turn is free, then 1 AP, 2 AP, … Playing a card costs ${PLAY_AP_COST} AP plus its own cost. Your first shuffle each turn is free, then 1 AP, 2 AP, … AP left over is lost when your turn ends; moving uses movement points, not AP.`;
+    // nothing could move or attack: the movement phase would end straight away, so skip it
+    els.endPhase.textContent = hasMovesLeft(state, p.id) ? 'To movement →' : 'End turn';
+  } else {
+    els.help.textContent =
+      'Click one of your tiles with units, tick who goes, then click a green tile. Moving is free: each unit has movement points per turn, and each step costs the terrain\'s travel cost. A unit that hasn\'t moved yet can always take one step.';
+    els.endPhase.textContent = 'End turn';
+  }
+  els.endPhase.disabled = busy || setup;
+
+  const next = harvestTotal(state, p.id);
+  const base = BASE_AP > 0 ? `${BASE_AP} base AP, plus ` : '';
+  els.harvestPreview.innerHTML = `Your next harvest: ${base}${resourceList(next, 'nothing yet')}`;
+}
+
+// ------------------------------------------------------------------ hand (XNA Hand window)
+
+export interface HandHandlers {
+  select(index: number): void;
+  hover(index: number | null): void;
+  /** pointerdown on a playable card (starts a possible drag). */
+  press(index: number, e: PointerEvent): void;
+}
+
+export function renderHand(
+  el: HTMLElement,
+  state: GameState,
+  selectedIndex: number | null,
+  hidden: boolean,
+  on: HandHandlers,
+  draggingIndex: number | null = null,
+) {
+  const p = activePlayer(state);
+  if (hidden) {
+    el.innerHTML = '<p class="hint">Hidden until the turn starts.</p>';
+    return;
+  }
+  if (p.hand.length === 0) {
+    el.innerHTML = '<p class="hint">Your hand is empty. Draw from your deck.</p>';
+    return;
+  }
+  const founding = state.turn.phase === 'setup';
+  const placing = state.turn.phase === 'place';
+  el.innerHTML = p.hand
+    .map((id, i) => {
+      const c = getCard(id);
+      // Founding: only the setup card can be played, and it's free.
+      const isFoundingCard = founding && id === state.setup?.card;
+      const apCost = founding ? 0 : playApCost(id);
+      const affordable = founding || (canAfford(p.resources, c) && p.resources.ap >= apCost);
+      const disabled = founding ? !isFoundingCard : !placing || !affordable;
+      const why = founding
+        ? isFoundingCard
+          ? `Drag your ${c.name} onto the board (or click it, then a highlighted spot). Free.`
+          : 'Found your settlement first'
+        : !placing
+          ? 'Cards are played in the placement phase'
+          : !affordable
+            ? "Can't afford"
+            : `Play ${c.name} (${apCost} AP to play${c.cost ? ' plus the card cost' : ''}). Drag it onto the board, or click it and then a spot.`;
+      const cost = founding ? undefined : { ...c.cost, ap: apCost };
+      return `
+        <button type="button" class="hand-card ${selectedIndex === i ? 'selected' : ''} ${draggingIndex === i ? 'dragging' : ''}"
+          data-index="${i}" ${disabled ? 'disabled' : ''} title="${escapeHtml(why)}" aria-label="${escapeHtml(c.name)}">
+          ${cardHtml(c)}
+          <span class="cost">${costHtml(cost)}</span>
+        </button>`;
+    })
+    .join('');
+  el.querySelectorAll<HTMLButtonElement>('.hand-card').forEach((b) => {
+    const i = Number(b.dataset.index);
+    b.addEventListener('click', () => on.select(i));
+    b.addEventListener('pointerdown', (e) => {
+      if (!b.disabled) on.press(i, e);
+    });
+    // The browser's own image drag would steal the pointer (pointercancel) from our drag.
+    b.addEventListener('dragstart', (e) => e.preventDefault());
+    b.addEventListener('pointerenter', () => on.hover(i));
+    b.addEventListener('pointerleave', () => on.hover(null));
+    b.addEventListener('focus', () => on.hover(i));
+    b.addEventListener('blur', () => on.hover(null));
+  });
+}
+
+/** The card face shown under the pointer while dragging. */
+export function dragGhostHtml(cardId: string): string {
+  return cardHtml(getCard(cardId));
+}
+
+/** Card details for the hover window (XNA InfoWindow showed the hovered hand card). */
+export function cardInfoHtml(cardId: string): string {
+  const def = getCard(cardId);
+  return `<div class="card-detail">${cardHtml(def)}<div class="card-text">${cardTooltipHtml(def)}</div></div>`;
+}
+
+// ------------------------------------------------------------------ tile info
+
+export interface UnitPicker {
+  selected: ReadonlySet<number>;
+  onToggle(uid: number): void;
+}
+
+/**
+ * Tile details. Without a picker: the full read-only view (for the hover window).
+ * With a picker: just the unit list with tick boxes (for the move selection panel).
+ */
+export function tileInfoHtml(state: GameState, pos: Pos, picker?: UnitPicker): string {
+  const tile = getTile(state, pos);
+  if (!tile) return `<p class="hint">Empty (${pos.x}, ${pos.y})</p>`;
+  const def = getCard(tile.card);
+  const stats = tileStats(state, pos);
+  const owner = state.players.find((p) => p.id === tile.owner);
+
+  const units = tile.units
+    .map((u) => {
+      const s = unitStats(state, pos, u.uid);
+      const bonus = s.activeEffects.map((a) => escapeHtml(a.effect.label)).join(', ');
+      const spent = movementLeft(u) <= 0; // already used all its movement this turn
+      const check = picker
+        ? `<input type="checkbox" class="pick" data-uid="${u.uid}" ${picker.selected.has(u.uid) ? 'checked' : ''}
+             ${spent ? 'disabled' : ''} aria-label="Move ${escapeHtml(getCard(u.card).name)}">`
+        : '';
+      const cls = picker ? (spent ? 'spent' : `pickable ${picker.selected.has(u.uid) ? 'picked' : ''}`) : '';
+      return `<li class="${cls}" ${picker && spent ? 'title="Already moved as far as it can this turn"' : ''}>
+        ${check}
+        <img class="sprite" src="/assets/cards/${u.sprite}.png" alt="">
+        <span class="cname">${escapeHtml(getCard(u.card).name)}</span>
+        <span class="stats">
+          ${icon(`icon_${s.type}2`, `${s.type} · attack`)}${s.attack}
+          ${icon('icon_health2', 'defense')}${s.defense}/${s.maxDefense}
+          <span class="mp" title="Movement points left this turn">move ${movementLeft(u)}/${movementOf(u)}</span>
+        </span>
+        ${bonus ? `<span class="bonus">✦ ${bonus}</span>` : ''}
+      </li>`;
+    })
+    .join('');
+  const buildings = tile.buildings
+    .map(
+      (b) => `<li><img class="sprite" src="/assets/cards/${b.sprite}.png" alt="">
+        <span class="cname">${escapeHtml(getCard(b.card).name)}</span></li>`,
+    )
+    .join('');
+  const effects = stats.activeEffects
+    .filter((a) => a.effect.target !== 'unitsHere' && !getCard(a.source).combat)
+    .map((a) => `<li>✦ ${escapeHtml(a.effect.label)}</li>`)
+    .join('');
+
+  if (picker) return `<ul class="contents">${units}</ul>`;
+
+  return `
+    <div class="tile-head">
+      <img class="sprite" src="/assets/cards/${tile.sprite}.png" alt="">
+      <div>
+        <strong>${escapeHtml(def.name)}</strong>
+        <span class="owner" style="--pc:${owner?.color ?? '#888'}">${owner ? escapeHtml(owner.name) : 'Neutral'}</span>
+        <div class="hint">(${pos.x}, ${pos.y}) · ${stats.travelCost === null ? 'impassable' : `travel cost ${stats.travelCost}`}</div>
+      </div>
+    </div>
+    <div class="row"><span class="label">Yield</span>${resourceList(stats.yield, '—')}</div>
+    ${
+      stats.fortification > 0
+        ? `<div class="row" title="Defends the tile once its units are gone; repaired 1 per turn"><span class="label">Fortification</span>${fortificationLeft(state, pos)}/${stats.fortification}</div>`
+        : ''
+    }
+    <div class="row"><span class="label">Slots</span>
+      ${icon('icon_units', 'units')}${tile.units.length}/${stats.unitSlots}
+      ${icon('icon_buildings', 'buildings')}${tile.buildings.length}/${stats.buildingSlots}
+    </div>
+    ${effects ? `<ul class="effects">${effects}</ul>` : ''}
+    ${units ? `<h3>Units</h3><ul class="contents">${units}</ul>` : ''}
+    ${buildings ? `<h3>Buildings</h3><ul class="contents">${buildings}</ul>` : ''}
+  `;
+}
+
+/** Move selection panel: the source tile's units with tick boxes. */
+export function renderUnitPicker(el: HTMLElement, state: GameState, pos: Pos, picker: UnitPicker) {
+  el.innerHTML = tileInfoHtml(state, pos, picker);
+  el.querySelectorAll<HTMLInputElement>('input.pick').forEach((cb) =>
+    cb.addEventListener('change', () => picker.onToggle(Number(cb.dataset.uid))),
+  );
+  el.querySelectorAll<HTMLLIElement>('li.pickable').forEach((li) =>
+    li.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).tagName === 'INPUT') return;
+      li.querySelector<HTMLInputElement>('input.pick')?.click();
+    }),
+  );
+}

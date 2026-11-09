@@ -1,0 +1,772 @@
+import { Application } from 'pixi.js';
+import { apply, attackTargets, createScenarioGame, getCard, getTile, groupAllowance, hasMovesLeft, hasPlaysLeft, movementLeft, routesFrom, validate } from './core';
+import type { Action, GameEvent, GameState, Player, PlayerId, Pos } from './core';
+import { loadTextures } from './render/assets';
+import { BoardView, moveTargets } from './render/boardView';
+import type { MovePlan } from './render/boardView';
+import { cardInfoHtml, dragGhostHtml, renderHand, renderPlayers, renderTurnPanel, renderUnitPicker, tileInfoHtml } from './ui/panels';
+import { HandDrag } from './ui/handDrag';
+import { HoverCard } from './ui/hoverCard';
+import type { UnitPicker } from './ui/panels';
+import { playSound } from './ui/sound';
+import { REASON_TEXT, escapeHtml } from './ui/text';
+import { CombatDialog } from './ui/combatDialog';
+import { lossText, outcomeText } from './ui/goalsText';
+import { DEFAULT_SCENARIO, SCENARIOS, getScenario } from './data/scenarios';
+
+// Milestone 3: hot-seat game loop.
+// Turn = harvest (automatic) → place (draw + play cards) → move (milestone 4) → next player.
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const el = {
+  board: $('board'),
+  banner: $('banner'),
+  toast: $('toast'),
+  toastAction: $<HTMLButtonElement>('toast-action'),
+  players: $('players'),
+  hand: $('hand'),
+  handBar: $('hand-bar'),
+  handTitle: $('hand-title'),
+  selection: $('selection'),
+  selectionTitle: $('selection-title'),
+  selectionBody: $('selection-body'),
+  status: $('status'),
+  newGame: $<HTMLButtonElement>('new-game'),
+  scenario: $<HTMLSelectElement>('scenario'),
+  log: $('log'),
+  pass: $('pass'),
+  gameover: $('gameover'),
+  gameoverTitle: $('gameover-title'),
+  gameoverDetail: $('gameover-detail'),
+  gameoverLosses: $('gameover-losses'),
+  gameoverNew: $<HTMLButtonElement>('gameover-new'),
+  gameoverView: $<HTMLButtonElement>('gameover-view'),
+  passTitle: $('pass-title'),
+  passRound: $('pass-round'),
+  passStart: $<HTMLButtonElement>('pass-start'),
+  turn: {
+    title: $('turn-title'),
+    phases: document.querySelector<HTMLElement>('.phases')!,
+    deck: $<HTMLButtonElement>('deck'),
+    deckTop: $<HTMLImageElement>('deck-top'),
+    deckLabel: $('deck-label'),
+    shuffle: $<HTMLButtonElement>('shuffle'),
+    help: $('phase-help'),
+    endPhase: $<HTMLButtonElement>('end-phase'),
+    harvestPreview: $('harvest-preview'),
+    goals: $('goals'),
+  },
+};
+const DEFAULT_STATUS = el.status.textContent ?? '';
+
+interface UiState {
+  game: GameState;
+  selectedIndex: number | null;
+  selectedPos: Pos | null;
+  hoverPos: Pos | null;
+  busy: boolean;
+  /** Pass-the-device screen is up; the hand must not be shown. */
+  handHidden: boolean;
+  /** Move phase: source tile and the units ticked for moving. */
+  moveFrom: Pos | null;
+  moveUnits: Set<number>;
+}
+
+let ui: UiState;
+let board: BoardView;
+let app: Application;
+const combat = new CombatDialog($('combat'), {
+  state: () => ui.game,
+  dispatch,
+  onClosed: () => {
+    clearMove();
+    setStatus(null);
+    renderAll();
+    // the fight may have used up the last thing this player could do
+    if (movementOver()) void autoEndPhase();
+  },
+});
+
+const active = (): Player => ui.game.players.find((p) => p.id === ui.game.turn.player)!;
+const playerName = (id: PlayerId) => ui.game.players.find((p) => p.id === id)?.name ?? `P${id}`;
+/** The hand card being played (selected, or being dragged). */
+const selectedCard = (): string | null => {
+  const phase = ui.game.turn.phase;
+  return ui.selectedIndex !== null && !ui.handHidden && (phase === 'place' || phase === 'setup')
+    ? (active().hand[ui.selectedIndex] ?? null)
+    : null;
+};
+
+/** Status line prompting the active player to found their settlement. */
+function foundingPrompt() {
+  const card = ui.game.setup?.card;
+  if (!card) return;
+  const rule = ui.game.setup!.exclusiveQuadrants && ui.game.players.length > 1
+    ? ' Not in a quarter of the board another player already settled.'
+    : '';
+  setStatus(
+    `${escapeHtml(active().name)}: drag your free <b>${escapeHtml(getCard(card).name)}</b> from your hand onto the board.${rule}`,
+  );
+}
+
+function newGame() {
+  const scenario = el.scenario.value ? getScenario(el.scenario.value) : DEFAULT_SCENARIO;
+  ui = {
+    game: createScenarioGame(scenario),
+    selectedIndex: null,
+    selectedPos: null,
+    hoverPos: null,
+    busy: false,
+    handHidden: false,
+    moveFrom: null,
+    moveUnits: new Set(),
+  };
+  el.log.innerHTML = '';
+  setStatus(null);
+  log(`New game: ${scenario.name} (${scenario.width}×${scenario.height}).`, 'turn');
+  if (ui.game.turn.phase === 'setup') {
+    log(`Setup: ${active().name} founds a settlement first.`);
+    foundingPrompt();
+  } else log(`Round 1: ${active().name}'s turn.`, 'turn');
+}
+
+// ------------------------------------------------------------------ rendering
+
+function movePlan(): MovePlan | null {
+  if (!ui.moveFrom || ui.game.turn.phase !== 'move') return null;
+  return {
+    from: ui.moveFrom,
+    unitCount: ui.moveUnits.size,
+    allowance: groupAllowance(ui.game, ui.moveFrom, [...ui.moveUnits]),
+    routes: routesFrom(ui.game, ui.moveFrom, active().id),
+  };
+}
+
+const unitPicker: UnitPicker = {
+  get selected() {
+    return ui.moveUnits;
+  },
+  onToggle(uid) {
+    if (ui.moveUnits.has(uid)) ui.moveUnits.delete(uid);
+    else ui.moveUnits.add(uid);
+    renderAll();
+  },
+};
+
+/** Hand card under the pointer, shown in the hover window (XNA: info.setCard(hand.Active())). */
+let hoverHandIndex: number | null = null;
+const hoverCard = new HoverCard($('hover-card'));
+
+/** Hover window (tile or hand card) + the move selection panel. */
+function renderInfo() {
+  // Move selection: clickable tick boxes need a fixed home, so they live in the sidebar.
+  if (ui.moveFrom && ui.game.turn.phase === 'move') {
+    const tile = getTile(ui.game, ui.moveFrom)!;
+    el.selection.hidden = false;
+    el.selectionTitle.textContent = `Moving from ${getCard(tile.card).name} (${ui.moveFrom.x}, ${ui.moveFrom.y})`;
+    renderUnitPicker(el.selectionBody, ui.game, ui.moveFrom, unitPicker);
+  } else {
+    el.selection.hidden = true;
+  }
+
+  if (ui.handHidden || !el.pass.hidden || combat.open) {
+    hoverCard.hide();
+    return;
+  }
+  const card = hoverHandIndex !== null ? active().hand[hoverHandIndex] : undefined;
+  const cardEl = card ? el.hand.querySelector<HTMLElement>(`.hand-card[data-index="${hoverHandIndex}"] .card`) : null;
+  if (card && cardEl) {
+    hoverCard.show(`card:${hoverHandIndex}:${card}`, () => cardInfoHtml(card), cardEl.getBoundingClientRect(), 'above');
+    return;
+  }
+  // Board: the hovered tile, or the one pinned by clicking (also how touch screens see info).
+  const pos = ui.hoverPos ?? ui.selectedPos;
+  if (pos && getTile(ui.game, pos)) {
+    hoverCard.show(`tile:${pos.x},${pos.y}`, () => tileInfoHtml(ui.game, pos), board.cellClientRect(pos), 'side');
+  } else {
+    hoverCard.hide();
+  }
+}
+
+function hoverHandCard(index: number | null) {
+  hoverHandIndex = index;
+  renderInfo();
+}
+
+function renderAll(shownResources?: GameState) {
+  hoverCard.invalidate(); // the game state may have changed under the hover window
+  board.update(ui.game, {
+    activePlayer: ui.game.turn.player,
+    selectedCard: selectedCard(),
+    selectedPos: ui.moveFrom ? null : ui.selectedPos,
+    phase: ui.game.turn.phase,
+    move: movePlan(),
+  });
+  renderPlayers(el.players, ui.game, shownResources);
+  renderTurnPanel(el.turn, ui.game, ui.busy || ui.handHidden);
+  const placing = ui.game.turn.phase === 'place' && !ui.handHidden;
+  const founding = ui.game.turn.phase === 'setup';
+  // XNA ShowHand: the hand and deck windows rise for placement and drop away otherwise.
+  // During the founding round they stay up (the deck greyed out) to show what's coming.
+  el.handBar.classList.toggle('lowered', !placing && !founding);
+  el.handTitle.textContent = founding
+    ? `${active().name} founds a settlement`
+    : placing
+      ? `${active().name}'s hand (${active().hand.length})`
+      : `Hand (${active().hand.length}) · cards are played in the placement phase`;
+  // After playing a card the next one slides under the pointer, so keep the index if it still exists.
+  if (hoverHandIndex !== null && (hoverHandIndex >= active().hand.length || !placing)) hoverHandIndex = null;
+  renderHand(
+    el.hand,
+    ui.game,
+    ui.selectedIndex,
+    ui.handHidden,
+    { select: selectHandCard, hover: hoverHandCard, press: pressHandCard },
+    handDrag.active ? ui.selectedIndex : null,
+  );
+  renderInfo();
+  // nothing left to draw or play: say so, with the way on, instead of ending the phase for them
+  const done = !ui.busy && !ui.handHidden && placementOver();
+  el.toast.hidden = !done;
+  if (done) el.toastAction.textContent = el.turn.endPhase.textContent;
+}
+
+function clearMove() {
+  ui.moveFrom = null;
+  ui.moveUnits = new Set();
+}
+
+/** Select a tile's units as the move source (every unit that can still move is ticked). */
+function startMoveFrom(pos: Pos) {
+  const tile = getTile(ui.game, pos)!;
+  ui.moveFrom = pos;
+  ui.moveUnits = new Set(tile.units.filter((u) => movementLeft(u) > 0).map((u) => u.uid));
+  ui.selectedPos = null;
+  setStatus(`Moving from ${escapeHtml(getCard(tile.card).name)}. Untick units to leave them behind; click a green tile.`);
+}
+
+function setStatus(html: string | null, kind: 'info' | 'error' = 'info') {
+  el.status.innerHTML = html ?? escapeHtml(DEFAULT_STATUS);
+  el.status.classList.toggle('error', kind === 'error');
+}
+
+function log(text: string, kind: 'normal' | 'turn' = 'normal') {
+  const li = document.createElement('li');
+  li.textContent = text;
+  if (kind === 'turn') li.className = 'turn';
+  el.log.prepend(li);
+  while (el.log.children.length > 80) el.log.lastElementChild?.remove();
+}
+
+function logEvents(events: GameEvent[]) {
+  const harvested: Record<string, number> = {};
+  let harvestPlayer: PlayerId | null = null;
+  for (const e of events) {
+    switch (e.type) {
+      case 'placed':
+        log(`${playerName(e.player)} played ${getCard(e.card).name} at (${e.pos.x}, ${e.pos.y}).`);
+        break;
+      case 'drew':
+        log(`${playerName(e.player)} drew a card.`);
+        break;
+      case 'shuffled':
+        log(`${playerName(e.player)} shuffled their deck.`);
+        break;
+      case 'moved': {
+        const dest = getTile(ui.game, e.to);
+        const names = e.units.map((uid) => {
+          const u = dest?.units.find((x) => x.uid === uid);
+          return u ? getCard(u.card).name : '?';
+        });
+        log(
+          `${playerName(e.player)} moved ${names.join(', ')} from (${e.from.x}, ${e.from.y}) to (${e.to.x}, ${e.to.y}) for ${e.cost} movement.`,
+        );
+        break;
+      }
+      case 'combatStarted': {
+        const target = getTile(ui.game, e.to);
+        log(
+          `⚔ ${playerName(e.attacker)} attacks ${e.defender === null ? 'a neutral' : `${playerName(e.defender)}'s`} ${target ? getCard(target.card).name : 'tile'} at (${e.to.x}, ${e.to.y}).`,
+          'turn',
+        );
+        break;
+      }
+      case 'unitDied':
+        log(`${playerName(e.owner)}'s ${getCard(e.card).name} fell.`);
+        break;
+      case 'captured':
+        log(`${playerName(e.player)} captured ${getCard(e.card).name} at (${e.pos.x}, ${e.pos.y})!`, 'turn');
+        break;
+      case 'siege':
+        log(`The fortification at (${e.pos.x}, ${e.pos.y}) takes ${e.damage} damage (${e.left}/${e.max} left).`);
+        break;
+      case 'fortificationFell':
+        log(`The fortification at (${e.pos.x}, ${e.pos.y}) fell!`, 'turn');
+        break;
+      case 'combatEnded':
+        if (e.result === 'repelled') log('The attack was repelled.');
+        else if (e.result === 'stalemate') log('The attack stalled.');
+        else if (e.result === 'held') log('The fortification held.');
+        break;
+      case 'playerLost':
+        log(lossText(ui.game, e.player, e.reason), 'turn');
+        break;
+      case 'gameOver': {
+        const { title, detail } = outcomeText(ui.game, ui.game.outcome!);
+        log(`🏁 ${title} ${detail}`, 'turn');
+        break;
+      }
+      case 'turnStarted':
+        log(`Round ${e.round}: ${playerName(e.player)}'s turn.`, 'turn');
+        break;
+      case 'foundingTurn':
+        log(`Setup: ${playerName(e.player)} founds a settlement.`);
+        break;
+      case 'apReset':
+        harvestPlayer = e.player;
+        if (e.ap > 0) harvested.ap = (harvested.ap ?? 0) + e.ap;
+        break;
+      case 'apExpired':
+        log(`${playerName(e.player)} ended the turn with ${e.amount} unused AP (lost).`);
+        break;
+      case 'harvested':
+        harvested[e.resource] = (harvested[e.resource] ?? 0) + e.amount;
+        break;
+    }
+  }
+  if (harvestPlayer !== null) {
+    const parts = Object.entries(harvested).map(([r, n]) => `+${n} ${r === 'ap' ? 'AP' : r}`);
+    log(`${playerName(harvestPlayer)} harvested: ${parts.length ? parts.join(', ') : 'nothing'}.`);
+  }
+}
+
+/** Big centred text that fades in and out over the board (XNA TextFade). */
+function banner(text: string, color?: string): Promise<void> {
+  el.banner.textContent = text;
+  el.banner.style.setProperty('--bc', color ?? 'var(--text)');
+  el.banner.classList.remove('show');
+  void el.banner.offsetWidth; // restart the CSS animation
+  el.banner.classList.add('show');
+  return new Promise((r) => setTimeout(r, 1100));
+}
+
+// ------------------------------------------------------------------ actions
+
+async function dispatch(action: Action): Promise<boolean> {
+  if (ui.busy) return false;
+  const v = validate(ui.game, action);
+  if (!v.ok) {
+    setStatus(`Can't do that: ${REASON_TEXT[v.reason]}.`, 'error');
+    return false;
+  }
+  const before = ui.game;
+  const { state, events } = apply(before, action);
+  ui.game = state;
+
+  const newTurn = events.some((e) => e.type === 'turnStarted');
+  const isCombat = FIGHT_ACTIONS.has(action.type);
+
+  if (action.type === 'place') {
+    // keep selecting the same card type if another copy is in hand (same player only: in the
+    // founding round the turn passes on, and the next player picks their own card)
+    const card = action.card;
+    const idx = active().id === action.player ? active().hand.indexOf(card) : -1;
+    ui.selectedIndex = idx >= 0 ? idx : null;
+    if (idx < 0) setStatus(null);
+  } else if (action.type === 'move') {
+    // keep the moved group selected at its new tile, so it can keep walking
+    ui.moveFrom = action.to;
+    ui.moveUnits = new Set(action.units);
+    setStatus('Moved. Click another green tile to keep going, or Esc.');
+  } else if (isCombat) {
+    if (!state.combat) {
+      clearMove();
+      setStatus(null);
+    }
+  } else {
+    ui.selectedIndex = null;
+    clearMove();
+    setStatus(null);
+  }
+
+  logEvents(events);
+
+  const over = events.some((e) => e.type === 'gameOver');
+  if (newTurn && !over) {
+    combat.dismiss(); // the attacker may have dropped out mid-fight
+    await startTurnSequence(before, events);
+    return true;
+  }
+
+  ui.busy = true;
+  renderAll();
+  if (events.some((e) => e.type === 'placed')) playSound('letter');
+  if (events.some((e) => e.type === 'drew' || e.type === 'shuffled')) playSound('card', 0.5);
+  const phase = events.find((e) => e.type === 'phaseChanged');
+  const founding = events.find((e) => e.type === 'foundingTurn');
+  const autoEnd = movementOver();
+  await Promise.all([
+    board.play(events),
+    combat.play(events, before),
+    phase && !movementOver() ? banner('Movement phase') : Promise.resolve(),
+  ]);
+  // the next founder gets the device, like at the start of a turn
+  if (founding) await passDevice(`${active().name}: found your settlement`, 'Setup', active().color);
+  ui.busy = false;
+  if (founding) foundingPrompt();
+  renderAll();
+  if (state.combat || combat.open) combat.render();
+  if (over) showGameOver(events);
+  // nothing left that could move or attack: end the turn without waiting for the button
+  else if (autoEnd) return autoEndPhase();
+  return true;
+}
+
+/** End the movement phase for the player, saying why. */
+function autoEndPhase(): Promise<boolean> {
+  setStatus('No units can move or attack: turn ended.');
+  return dispatch({ type: 'endPhase', player: active().id });
+}
+
+/** In the placement phase, unable to draw and with no card in hand that fits anywhere? */
+function placementOver(): boolean {
+  const g = ui.game;
+  return g.turn.phase === 'place' && !g.outcome && !hasPlaysLeft(g, g.turn.player);
+}
+
+/** In the movement phase with no combat running, and no unit able to move or attack? */
+function movementOver(): boolean {
+  const g = ui.game;
+  return g.turn.phase === 'move' && !g.combat && !combat.open && !g.outcome && !hasMovesLeft(g, g.turn.player);
+}
+
+/** Victory/defeat screen; the board stays visible behind it ("View the board" closes it). */
+function showGameOver(events: GameEvent[]) {
+  const outcome = ui.game.outcome!;
+  const { title, detail } = outcomeText(ui.game, outcome);
+  const winner = ui.game.players.find((p) => p.id === outcome.winner);
+  el.gameoverTitle.textContent = title;
+  el.gameoverTitle.style.setProperty('--pc', winner?.color ?? '#5b4a36');
+  el.gameoverDetail.textContent = detail;
+  el.gameoverLosses.innerHTML = events
+    .flatMap((e) => (e.type === 'playerLost' ? [`<li>${escapeHtml(lossText(ui.game, e.player, e.reason))}</li>`] : []))
+    .join('');
+  el.gameover.hidden = false;
+  el.gameoverNew.focus();
+  setStatus(`<b>${escapeHtml(title)}</b> ${escapeHtml(detail)}`);
+}
+
+const FIGHT_ACTIONS = new Set<Action['type']>(['attack', 'pickUnit', 'occupy']);
+
+/** Pass-the-device cover: hides the hand until the next player taps Start. */
+async function passDevice(title: string, detail: string, color: string, shown?: GameState) {
+  ui.handHidden = true;
+  renderAll(shown);
+  el.passTitle.textContent = title;
+  el.passTitle.style.setProperty('--pc', color);
+  el.passRound.textContent = detail;
+  el.pass.hidden = false;
+  el.passStart.focus();
+  await new Promise<void>((resolve) => el.passStart.addEventListener('click', () => resolve(), { once: true }));
+  el.pass.hidden = true;
+  ui.handHidden = false;
+}
+
+/** Hand over to the next player: cover screen, then banner + harvest animation. */
+async function startTurnSequence(before: GameState, events: GameEvent[]) {
+  const p = active();
+  ui.busy = true;
+  ui.selectedPos = null;
+  await passDevice(`${p.name}'s turn`, `Round ${ui.game.turn.round}`, p.color, before);
+
+  renderAll(before); // resources still show pre-harvest values
+  await banner(`${p.name}'s turn`, p.color);
+  await board.play(events);
+  ui.busy = false;
+  renderAll();
+  await banner('Placement phase');
+}
+
+/** Pointer type of the last press on a hand card: on touch, tapping only shows the card's popup. */
+let handPressPointer = '';
+
+function selectHandCard(index: number) {
+  const touch = handPressPointer === 'touch';
+  handPressPointer = '';
+  // On touch screens a card is played by dragging only; a tap just shows its details.
+  if (ui.busy || touch) return;
+  ui.selectedIndex = ui.selectedIndex === index ? null : index;
+  const card = selectedCard();
+  if (card) {
+    playSound('card', 0.4);
+    setStatus(`Playing <b>${escapeHtml(getCard(card).name)}</b> — click a highlighted spot.`);
+  } else setStatus(null);
+  renderAll();
+}
+
+// ------------------------------------------------------------------ drag a hand card onto the board
+
+const handDrag = new HandDrag({
+  start(index) {
+    if (ui.busy) return;
+    ui.selectedIndex = index;
+    hoverHandIndex = null;
+    hoverCard.hide();
+    playSound('card', 0.4);
+    renderAll();
+  },
+  move(x, y) {
+    const pos = board.cellAtClient(x, y);
+    board.hoverCell(pos);
+  },
+  async drop(x, y) {
+    const pos = board.cellAtClient(x, y);
+    board.hoverCell(null);
+    const card = selectedCard();
+    if (ui.busy || !pos || !card) {
+      ui.selectedIndex = null;
+      if (ui.game.turn.phase === 'setup') foundingPrompt();
+      else setStatus(null);
+      renderAll();
+      return;
+    }
+    const placed = await dispatch({ type: 'place', player: active().id, card, pos });
+    // A dropped card is done: don't keep the next copy selected as clicking does.
+    ui.selectedIndex = null;
+    if (!placed) renderAll();
+    else if (!ui.busy) renderAll();
+  },
+  cancel() {
+    board.hoverCell(null);
+    ui.selectedIndex = null;
+    renderAll();
+  },
+});
+
+function pressHandCard(index: number, e: PointerEvent) {
+  handPressPointer = e.pointerType;
+  if (ui.busy) return;
+  const card = active().hand[index];
+  if (card) handDrag.press(index, e, dragGhostHtml(card));
+}
+
+function cancelSelection() {
+  if (ui.selectedIndex === null && !ui.selectedPos && !ui.moveFrom) return;
+  ui.selectedIndex = null;
+  ui.selectedPos = null;
+  clearMove();
+  if (ui.game.turn.phase === 'setup') foundingPrompt();
+  else setStatus(null);
+  renderAll();
+}
+
+const samePos = (a: Pos | null, b: Pos | null) => !!a && !!b && a.x === b.x && a.y === b.y;
+
+async function boardClick(pos: Pos) {
+  if (ui.busy) return;
+  const card = selectedCard();
+  if (card) {
+    await dispatch({ type: 'place', player: active().id, card, pos });
+    return;
+  }
+
+  if (ui.game.turn.phase === 'move') {
+    const tile = getTile(ui.game, pos);
+    const plan = movePlan();
+    if (plan && samePos(plan.from, pos)) {
+      cancelSelection();
+      return;
+    }
+    if (plan && moveTargets(ui.game, plan).has(`${pos.x},${pos.y}`)) {
+      await dispatch({ type: 'move', player: active().id, from: plan.from, to: pos, units: [...ui.moveUnits] });
+      return;
+    }
+    if (tile && tile.owner === active().id && tile.units.length > 0) {
+      startMoveFrom(pos);
+      renderAll();
+      return;
+    }
+    if (plan && tile && tile.owner !== active().id) {
+      await dispatch({ type: 'attack', player: active().id, from: plan.from, to: pos });
+      return;
+    }
+    if (plan) {
+      // explain why this tile isn't reachable
+      const v = validate(ui.game, { type: 'move', player: active().id, from: plan.from, to: pos, units: [...ui.moveUnits] });
+      if (!v.ok) setStatus(`Can't move there: ${REASON_TEXT[v.reason]}.`, 'error');
+      return;
+    }
+  }
+
+  ui.selectedPos = samePos(ui.selectedPos, pos) ? null : pos;
+  renderAll();
+}
+
+function boardHover(pos: Pos | null) {
+  ui.hoverPos = pos;
+  renderInfo();
+  const plan = movePlan();
+  if (plan && pos && !samePos(plan.from, pos)) {
+    const route = moveTargets(ui.game, plan).get(`${pos.x},${pos.y}`);
+    const n = plan.unitCount;
+    if (route)
+      setStatus(
+        `Move ${n} unit${n === 1 ? '' : 's'} here: costs each <b>${route.cost} movement</b> (${
+          plan.allowance.fresh && route.cost > plan.allowance.points ? 'a first step is always allowed' : `${plan.allowance.points} left`
+        }).`,
+      );
+    else if (attackTargets(ui.game, active().id, plan.from).some((p) => samePos(p, pos))) {
+      const target = getTile(ui.game, pos)!;
+      const fighters = getTile(ui.game, plan.from)!.units.length;
+      setStatus(
+        `<b>Attack</b> ${escapeHtml(getCard(target.card).name)} (${target.units.length} defender${target.units.length === 1 ? '' : 's'}) with all ${fighters} unit${fighters === 1 ? '' : 's'} here. Each tile can attack once per turn.`,
+      );
+    }
+    return;
+  }
+  const card = selectedCard();
+  if (card && pos) {
+    const v = validate(ui.game, { type: 'place', player: active().id, card, pos });
+    const name = escapeHtml(getCard(card).name);
+    if (v.ok) setStatus(`Play <b>${name}</b> at (${pos.x}, ${pos.y}).`);
+    else setStatus(`Can't play ${name} here: ${REASON_TEXT[v.reason]}.`, 'error');
+  }
+}
+
+// ------------------------------------------------------------------ layout
+
+/**
+ * Pixel-perfect scaling. Every piece of pixel art is drawn at an integer number of
+ * *device* pixels per art pixel, so no art pixel is ever dropped or smeared, also on
+ * screens with 125%/150% OS scaling (devicePixelRatio 1.25/1.5).
+ *
+ * CSS gets `--art`: the CSS length of one art pixel at the base UI zoom
+ * (= z device pixels, z = round(dpr) ≥ 1). Size every image as `calc(N * var(--art))`
+ * with N an integer multiple of its native size. `--px` (1 or 2) doubles the wood frames
+ * on large screens.
+ */
+function applyPixelScale() {
+  const dpr = window.devicePixelRatio || 1;
+  const z = Math.max(1, Math.round(dpr));
+  const root = document.documentElement.style;
+  root.setProperty('--art', `${z / dpr}px`);
+  const px = window.innerWidth >= 1900 && window.innerHeight >= 1000 ? 2 : 1;
+  root.setProperty('--px', String(px));
+  return { dpr, frameCss: 2 * 16 * px * (z / dpr) };
+}
+
+function fitBoard() {
+  const { dpr, frameCss } = applyPixelScale();
+  const { width, height } = board.nativeSize;
+  // The field is a grid cell between the player tabs and the hand bar; fit the board inside it.
+  const stacked = window.matchMedia('(max-width: 760px)').matches;
+  const availW = el.board.clientWidth - frameCss;
+  const availH = stacked ? Infinity : el.board.clientHeight - frameCss - 12;
+  // Device pixels per art pixel: always a whole number, never below 1 (the field scrolls instead).
+  const fit = Math.min((availW * dpr) / width, (Math.max(availH, 200) * dpr) / height);
+  const scale = Math.max(1, Math.floor(fit));
+  // The canvas backing store is in device pixels; its CSS size maps it 1:1 onto the screen.
+  app.renderer.resize(width * scale, height * scale);
+  app.canvas.style.width = `${(width * scale) / dpr}px`;
+  app.canvas.style.height = `${(height * scale) / dpr}px`;
+  board.setScale(scale);
+}
+
+// ------------------------------------------------------------------ boot
+
+async function main() {
+  await document.fonts.load('9px "Pixelify Sans"');
+  await loadTextures();
+
+  app = new Application();
+  await app.init({ background: '#23323f', antialias: false, roundPixels: true, width: 576, height: 432 });
+  $('board-frame').prepend(app.canvas);
+  app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  board = new BoardView(app, {
+    onHover: boardHover,
+    onClick: (p) => void boardClick(p),
+    onRightClick: cancelSelection,
+  });
+
+  el.scenario.innerHTML = SCENARIOS.map(
+    (sc) => `<option value="${escapeHtml(sc.id)}" title="${escapeHtml(sc.description)}">${escapeHtml(sc.name)}</option>`,
+  ).join('');
+  el.scenario.value = DEFAULT_SCENARIO.id;
+
+  newGame();
+  renderAll();
+  fitBoard();
+  // Pixi hit-tests against the last rendered scene; render once now so clicks work even
+  // before the first animation frame (e.g. when the page loads in a background tab).
+  app.render();
+
+  if (import.meta.env.DEV) {
+    // Debug hook for the console / automated checks: __tcrpg.setGame(state) swaps in any state.
+    Object.assign(window, {
+      __tcrpg: {
+        get game() {
+          return ui.game;
+        },
+        setGame(s: GameState) {
+          ui.game = s;
+          clearMove();
+          renderAll();
+        },
+      },
+    });
+  }
+  void banner(
+    ui.game.turn.phase === 'setup' ? `${active().name}: found your settlement` : `${active().name}'s turn`,
+    active().color,
+  );
+
+  el.turn.deck.addEventListener('click', () => void dispatch({ type: 'draw', player: active().id }));
+  el.turn.shuffle.addEventListener('click', () => void dispatch({ type: 'shuffle', player: active().id }));
+  el.turn.endPhase.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
+  el.toastAction.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
+  el.gameoverView.addEventListener('click', () => (el.gameover.hidden = true));
+  el.gameoverNew.addEventListener('click', () => {
+    el.gameover.hidden = true;
+    el.newGame.click();
+  });
+  el.newGame.addEventListener('click', () => {
+    if (ui.busy || (combat.open && !ui.game.outcome)) return;
+    el.gameover.hidden = true;
+    combat.dismiss();
+    newGame();
+    renderAll();
+    fitBoard(); // the board size depends on the scenario
+    if (ui.game.turn.phase === 'setup') void banner(`${active().name}: found your settlement`, active().color);
+  });
+  // Moving the window to a screen with another scale factor changes devicePixelRatio
+  // without necessarily firing a resize.
+  const watchDpr = () =>
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+      'change',
+      () => {
+        fitBoard();
+        watchDpr();
+      },
+      { once: true },
+    );
+  watchDpr();
+  window.addEventListener('resize', () => {
+    hoverCard.hide();
+    fitBoard();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') cancelSelection();
+    // XNA used Space for "next phase".
+    const inControl = e.target instanceof Element && e.target.closest('button, select, input, textarea');
+    if (e.key === ' ' && !inControl && el.pass.hidden && !combat.open) {
+      e.preventDefault();
+      void dispatch({ type: 'endPhase', player: active().id });
+    }
+  });
+}
+
+main().catch((err) => {
+  console.error(err);
+  el.board.textContent = `Failed to start: ${err}`;
+});

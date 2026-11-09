@@ -1,0 +1,344 @@
+// Core game types. Everything in src/core is pure data + pure functions:
+// no DOM, no Pixi, no globals. State must stay JSON-serializable.
+
+export const RESOURCES = ['food', 'wood', 'metal', 'ap'] as const;
+export type Resource = (typeof RESOURCES)[number];
+export type Resources = Record<Resource, number>;
+
+/** A unit's fighting style. Each beats one other: ranged > melee > stealth > ranged. */
+export const ATTACK_TYPES = ['melee', 'ranged', 'stealth'] as const;
+export type AttackType = (typeof ATTACK_TYPES)[number];
+
+export interface CombatStats {
+  type: AttackType;
+  /** Damage dealt per exchange (and per strike on a fortification). */
+  attack: number;
+  /** Hit points; damage taken stays. */
+  defense: number;
+}
+
+/** Combat stat changes an effect can apply (the type never changes). */
+export interface CombatMods {
+  attack?: number;
+  defense?: number;
+}
+
+/** Tiles live on the board; units and buildings are placed onto tiles. */
+export type CardKind = 'settlement' | 'environment' | 'building' | 'unit';
+export type TileKind = Extract<CardKind, 'settlement' | 'environment'>;
+
+export function isTileKind(kind: CardKind): kind is TileKind {
+  return kind === 'settlement' || kind === 'environment';
+}
+
+/**
+ * Conditions are evaluated relative to a tile ("the tile in question"):
+ * - for a tile's own effects: that tile
+ * - for a unit/building's effects: the tile it is placed on
+ * - for placement checks: the tile being placed on / into
+ */
+export type Condition =
+  /** The tile itself is `card`, or contains a unit/building named `card`. */
+  | { type: 'tileHas'; card: string }
+  /** Negation of tileHas. */
+  | { type: 'tileLacks'; card: string }
+  /** The tile is of the given kind. */
+  | { type: 'tileIs'; kind: TileKind }
+  /**
+   * At least `count` (default 1) tiles within Manhattan `range` (default 1, includes
+   * the tile itself) are or contain `card`. `friendlyOnly` (default true) only
+   * counts tiles owned by the same player as the tile in question.
+   */
+  | { type: 'inRange'; card: string; range?: number; count?: number; friendlyOnly?: boolean }
+  | { type: 'all'; of: Condition[] }
+  | { type: 'any'; of: Condition[] };
+
+/** Stat changes an effect can apply. */
+export interface Modifiers extends Partial<Resources>, CombatMods {
+  travelCost?: number;
+  unitSlots?: number;
+  buildingSlots?: number;
+}
+
+export interface Effect {
+  /** Shown when the effect triggers (e.g. in the fight bonus reveal). */
+  label: string;
+  /** Omitted = always active. */
+  when?: Condition;
+  /**
+   * Who receives the modifiers:
+   * - 'self' (default): the card that owns the effect
+   * - 'unitsHere': every unit on the same tile (e.g. Castle)
+   */
+  target?: 'self' | 'unitsHere';
+  add: Modifiers;
+}
+
+export interface CardDef {
+  id: string;
+  kind: CardKind;
+  name: string;
+  desc: string;
+  /** Asset basename in /assets/cards (without extension). */
+  sprite: string;
+  /** Alternative sprite basenames, picked at random per instance. */
+  spriteVariants?: string[];
+  cost?: Partial<Resources>;
+  /** Resources produced each harvest (summed into the host tile). */
+  yield?: Partial<Resources>;
+  /**
+   * Tiles: base movement cost to enter (default 1).
+   * Units/buildings: modifier added to the host tile (default 0).
+   */
+  travelCost?: number;
+  /** Tiles only: can never be moved through (was "negative travel cost" in XNA). */
+  impassable?: boolean;
+  /** Tiles: capacity. Units/buildings: extra capacity granted to the host tile. */
+  unitSlots?: number;
+  buildingSlots?: number;
+  /** Fortification points this card gives its tile (settlements and defensive buildings). */
+  fortification?: number;
+  /** Units only. */
+  combat?: CombatStats;
+  /** Units only: movement points per turn (default DEFAULT_MOVEMENT). */
+  movement?: number;
+  /**
+   * Units only: tile cards (besides settlements) this unit can be recruited onto directly.
+   * Without it, units can only be recruited in a settlement.
+   */
+  recruitOn?: string[];
+  /** This card can only be placed if the condition holds for the target tile. */
+  placeRequires?: Condition;
+  /**
+   * Tiles only: anything placed onto this tile must satisfy at least one entry:
+   * either the incoming card is `incoming`, or the tile satisfies `tile`.
+   */
+  hostRequires?: { incoming?: string; tile?: Condition }[];
+  effects?: Effect[];
+}
+
+export type PlayerId = number;
+
+export interface Player {
+  id: PlayerId;
+  name: string;
+  color: string;
+  resources: Resources;
+  /** Card ids; the last element is the top of the deck. */
+  deck: string[];
+  /** Card ids in hand. */
+  hand: string[];
+  /** Out of the game (a lose condition hit them); their turns are skipped. */
+  lost?: boolean;
+}
+
+/**
+ * Harvest happens automatically when a turn starts, so a turn only has two
+ * interactive phases: placing cards, then moving units.
+ * 'setup' comes before the first turn, when the scenario has players found their
+ * settlements one by one (see SetupState).
+ */
+export type Phase = 'setup' | 'place' | 'move';
+
+export interface TurnState {
+  player: PlayerId;
+  phase: Phase;
+  /** 1-based; increments each time play passes back to the first player. */
+  round: number;
+  /** Cards drawn so far this turn (the next draw costs drawCost(drawn) AP). */
+  drawn: number;
+  /** Deck shuffles so far this turn (the next costs shuffleCost(shuffled) AP). */
+  shuffled: number;
+  /** Tiles ("x,y") that have already launched an attack this turn. */
+  attackedFrom: string[];
+}
+
+export type CombatStage = 'pickUnits' | 'occupy';
+
+/**
+ * An ongoing fight between two adjacent tiles. While it exists, only combat actions are
+ * allowed. The attacker picks a fighter first, in the open; the defender then answers.
+ * Forced choices (a lone unit) are made automatically.
+ */
+export interface CombatState {
+  attacker: PlayerId;
+  /** null when attacking a neutral tile. */
+  defender: PlayerId | null;
+  from: Pos;
+  to: Pos;
+  stage: CombatStage;
+  /** Exchanges resolved so far. */
+  exchanges: number;
+  attackerUnit: number | null;
+  defenderUnit: number | null;
+}
+
+export interface UnitInstance {
+  uid: number;
+  card: string;
+  owner: PlayerId;
+  sprite: string;
+  /** Damage taken. Defense left = derived max defense - damage. */
+  damage: number;
+  /** Movement points spent this turn (reset when its owner's turn starts). */
+  moved?: number;
+}
+
+export interface BuildingInstance {
+  uid: number;
+  card: string;
+  owner: PlayerId;
+  sprite: string;
+}
+
+export interface Tile {
+  uid: number;
+  card: string;
+  /** null = neutral */
+  owner: PlayerId | null;
+  sprite: string;
+  units: UnitInstance[];
+  buildings: BuildingInstance[];
+  /** Fortification points the tile has lost (repaired 1 per owner's turn). */
+  fortificationDamage?: number;
+}
+
+export interface Pos {
+  x: number;
+  y: number;
+}
+
+export interface RngState {
+  seed: number;
+}
+
+/**
+ * Pre-game founding round: each player starts with one `card` (normally a Village) in hand
+ * and, in turn, plays it for free on an empty spot. With `exclusiveQuadrants`, a quadrant of the board that
+ * already holds another player's tile is off limits. When everyone has founded, the
+ * first player's normal turn starts.
+ */
+export interface SetupState {
+  card: string;
+  exclusiveQuadrants: boolean;
+}
+
+export interface GameState {
+  /** Id of the scenario this game was created from, if any. */
+  scenario?: string;
+  width: number;
+  height: number;
+  /** Row-major: board[y][x] */
+  board: (Tile | null)[][];
+  players: Player[];
+  turn: TurnState;
+  combat: CombatState | null;
+  /** Non-null only during the 'setup' phase. */
+  setup: SetupState | null;
+  /** How the game can be won or lost (from the scenario). */
+  goals: Goals;
+  /** holdTile progress: "<win condition index>:<player>" → turns started holding it. */
+  holdTurns: Record<string, number>;
+  /** Set when the game is over; no actions are allowed after that. */
+  outcome: Outcome | null;
+  nextUid: number;
+  rng: RngState;
+}
+
+// ------------------------------------------------------------------ goals
+
+/** Which players a condition applies to. Omitted = every player. */
+interface ForPlayers {
+  players?: PlayerId[];
+}
+
+/**
+ * Ways to win. Any one of them ends the game. "Now" conditions are checked after every
+ * action; the turn-based ones (production, holdTile) when the player's turn starts.
+ */
+export type WinCondition = ForPlayers &
+  (
+    | /** Every opponent is off the board (owns no tiles) or out of the game. Now. */
+    { type: 'eliminate' }
+    | /** Own at least `count` buildings (of type `card`). Now. */
+    { type: 'buildings'; count: number; card?: string }
+    | /** Have at least `count` units (of type `card`, on tiles of type `onTile`, or on the tile `at`). Now. */
+    { type: 'units'; count: number; card?: string; onTile?: string; at?: Pos }
+    | /** Harvest at least `amount` of `resource` at the start of one of your turns. */
+    { type: 'production'; resource: Resource; amount: number }
+    | /** Own the tile at `pos` at the start of `turns` of your turns in a row. */
+    { type: 'holdTile'; pos: Pos; turns: number }
+  );
+
+/** Ways to lose. A player who loses is out; the last one standing wins. */
+export type LoseCondition = ForPlayers &
+  (
+    | /** Your deck is empty when your turn starts. */
+    { type: 'deckEmpty' }
+    | /** The game ends after round `rounds`: everyone it applies to who hasn't won, loses. */
+    { type: 'turnLimit'; rounds: number }
+    | /** One of your units of type `card` dies (e.g. a King). */
+    { type: 'unitDefeated'; card: string }
+  );
+
+export interface Goals {
+  win: WinCondition[];
+  lose: LoseCondition[];
+}
+
+export type OutcomeReason =
+  | { type: 'win'; condition: WinCondition }
+  /** Everyone else lost. */
+  | { type: 'lastStanding' }
+  /** Everyone lost (e.g. the round limit ran out in a solo game). */
+  | { type: 'allLost' };
+
+export interface Outcome {
+  /** null = nobody won. */
+  winner: PlayerId | null;
+  reason: OutcomeReason;
+}
+
+/** Why a player is out. */
+export type LossReason = { type: 'lose'; condition: LoseCondition } | { type: 'eliminated' };
+
+// ------------------------------------------------------------------ scenarios
+
+/** A tile (plus optional units/buildings on it) that is on the board when the game starts. */
+export interface PresetTile {
+  pos: Pos;
+  card: string;
+  /** null = neutral */
+  owner: PlayerId | null;
+  /** Units and buildings on the tile (owned by `owner`, so not allowed on neutral tiles). */
+  contents?: string[];
+}
+
+/**
+ * How a game begins. Scenarios live in src/data/scenarios/, one file each.
+ * Anything left out falls back to the defaults in core/state.ts and core/rules.ts.
+ */
+export interface Scenario {
+  id: string;
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  /** One entry per player, in turn order. */
+  playerNames: string[];
+  startingResources?: Resources;
+  /** Card id → copies. Every player gets the same deck, shuffled separately. */
+  deck?: Record<string, number>;
+  startingHand?: string[];
+  /** Tiles already on the board (neutral ones make good holdTile objectives). */
+  tiles?: PresetTile[];
+  /** How the game is won and lost. Defaults to: eliminate every opponent. */
+  goals?: Goals;
+  /**
+   * 'found': players first place a free settlement each (setup phase).
+   * 'immediate': the first player's turn starts right away.
+   */
+  start:
+    | { type: 'found'; card?: string; exclusiveQuadrants?: boolean }
+    | { type: 'immediate' };
+}

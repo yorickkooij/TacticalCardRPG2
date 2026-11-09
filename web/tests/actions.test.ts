@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { BASE_AP, IllegalActionError, apply, getTile, harvest, harvestTotal, validate } from '../src/core';
+import type { GameEvent } from '../src/core';
+import { P1, P2, game, put, withHand } from './helpers';
+
+const at = { x: 3, y: 3 };
+const east = { x: 4, y: 3 };
+const west = { x: 2, y: 3 };
+
+const types = (events: GameEvent[]) => events.map((e) => e.type);
+
+describe('apply: place', () => {
+  it('places from hand, pays and emits paid + placed', () => {
+    const s0 = withHand(put(game(), P1, at, 'Village'), P1, ['Knight', 'Farmer']);
+    const { state, events } = apply(s0, { type: 'place', player: P1, card: 'Knight', pos: at });
+    expect(getTile(state, at)!.units.map((u) => u.card)).toEqual(['Knight']);
+    expect(state.players[0]!.hand).toEqual(['Farmer']);
+    expect(events).toEqual([
+      { type: 'paid', player: P1, cost: { food: 2, metal: 2, ap: 1 } },
+      { type: 'placed', player: P1, card: 'Knight', pos: at, uid: getTile(state, at)!.units[0]!.uid },
+    ]);
+    // input untouched
+    expect(getTile(s0, at)!.units).toEqual([]);
+    expect(s0.players[0]!.hand).toEqual(['Knight', 'Farmer']);
+  });
+
+  it('removes only one copy of a duplicated card', () => {
+    const s0 = withHand(game(), P1, ['Fields', 'Fields']);
+    const { state } = apply(s0, { type: 'place', player: P1, card: 'Fields', pos: at });
+    expect(state.players[0]!.hand).toEqual(['Fields']);
+  });
+
+  it('free cards only pay the 1 AP play cost', () => {
+    const { events } = apply(game(), { type: 'place', player: P1, card: 'Village', pos: at });
+    expect(events[0]).toEqual({ type: 'paid', player: P1, cost: { ap: 1 } });
+    expect(types(events)).toEqual(['paid', 'placed']);
+  });
+
+  it('rejects cards that are not in hand', () => {
+    const s0 = put(game(), P1, at, 'Village');
+    expect(validate(s0, { type: 'place', player: P1, card: 'Farmer', pos: at })).toEqual({
+      ok: false,
+      reason: 'notInHand',
+    });
+  });
+
+  it('rejects illegal placement with the board reason', () => {
+    const s0 = withHand(game(), P1, ['Farmer']);
+    const action = { type: 'place', player: P1, card: 'Farmer', pos: at } as const;
+    expect(validate(s0, action)).toEqual({ ok: false, reason: 'noTile' });
+    expect(() => apply(s0, action)).toThrow(IllegalActionError);
+  });
+});
+
+describe('harvest', () => {
+  it('resets AP to the base value, then adds tile yields', () => {
+    const s0 = put(game(), P1, at, 'Village', 'Farmer'); // 3 AP, 1 food
+    put(s0, P1, east, 'Fields', 'Farmer'); // 3 food (synergy), 1 wood
+    const { state } = harvest(s0, P1);
+    expect(state.players[0]!.resources).toEqual({ food: 20 + 4, wood: 21, metal: 20, ap: BASE_AP + 3 });
+  });
+
+  it("only harvests the player's own tiles", () => {
+    const s0 = put(game(), P1, at, 'Fields');
+    put(s0, P2, east, 'Volcano');
+    put(s0, null, west, 'Forest');
+    expect(harvestTotal(s0, P1)).toEqual({ food: 1, wood: 1, metal: 0, ap: 0 });
+    const { state } = harvest(s0, P1);
+    expect(state.players[1]!.resources).toEqual(s0.players[1]!.resources);
+  });
+
+  it('emits apReset, then one event per tile per resource, grouped by resource', () => {
+    const s0 = put(game(), P1, at, 'Village');
+    put(s0, P1, east, 'Fields');
+    const { events } = harvest(s0, P1);
+    expect(events).toEqual([
+      { type: 'apReset', player: P1, ap: BASE_AP },
+      { type: 'harvested', player: P1, pos: east, resource: 'food', amount: 1 },
+      { type: 'harvested', player: P1, pos: east, resource: 'wood', amount: 1 },
+      { type: 'harvested', player: P1, pos: at, resource: 'ap', amount: 3 },
+    ]);
+  });
+
+  it('harvest with no tiles only resets AP', () => {
+    const { state, events } = harvest(game(), P1);
+    expect(types(events)).toEqual(['apReset']);
+    expect(state.players[0]!.resources.ap).toBe(BASE_AP);
+  });
+
+  it('includes nearby-miner bonus on Mountains', () => {
+    const s0 = put(game(), P1, at, 'Mountains');
+    put(s0, P1, east, 'Village', 'Miner');
+    expect(harvestTotal(s0, P1).metal).toBe(2 + 1 + 1);
+  });
+});

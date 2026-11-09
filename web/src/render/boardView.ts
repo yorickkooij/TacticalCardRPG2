@@ -1,0 +1,526 @@
+import { Application, Container, Graphics, Rectangle, Sprite, Text, TilingSprite } from 'pixi.js';
+import type { FederatedPointerEvent } from 'pixi.js';
+import { attackTargets, canActFrom, canPlace, getCard, getTile, isTileKind, quadrantBounds, quadrantOf, tileStats, tiles, validate, withinReach } from '../core';
+import type { Allowance, GameEvent, GameState, Phase, PlayerId, Pos, Route } from '../core';
+import { RESOURCE_ICON, boardAsset, cardAsset, iconAsset, tex } from './assets';
+import { CARD_SIZE, createCardView } from './cardView';
+import { easeInCubic, easeOutBack, easeOutCubic, tween, wait } from './tween';
+
+/** Cell pitch in native pixels: a 64px card plus an 8px gap (XNA spaceBetween = tile/8). */
+export const CELL = 72;
+const INSET = (CELL - CARD_SIZE) / 2;
+
+export interface BoardViewOptions {
+  activePlayer: PlayerId;
+  /** Card currently selected in the hand/palette, if any. */
+  selectedCard: string | null;
+  /** Tile pinned in the info panel. */
+  selectedPos: Pos | null;
+  phase: Phase;
+  /** Move phase: units selected on `from`, with every route reachable from there. */
+  move?: MovePlan | null;
+}
+
+export interface MovePlan {
+  from: Pos;
+  unitCount: number;
+  /** Movement the selected group has left this turn. */
+  allowance: Allowance;
+  routes: Map<string, Route>;
+}
+
+/** Destinations the current move plan can actually reach (route, movement points and free slots). */
+export function moveTargets(state: GameState, plan: MovePlan): Map<string, Route> {
+  const result = new Map<string, Route>();
+  if (plan.unitCount === 0) return result;
+  for (const [k, r] of plan.routes) {
+    const dest = r.path.at(-1)!;
+    const tile = getTile(state, dest);
+    if (!tile) continue;
+    if (!withinReach(r, plan.allowance)) continue;
+    if (tile.units.length + plan.unitCount > tileStats(state, dest).unitSlots) continue;
+    result.set(k, r);
+  }
+  return result;
+}
+
+export interface BoardCallbacks {
+  onHover(pos: Pos | null): void;
+  onClick(pos: Pos): void;
+  onRightClick(): void;
+}
+
+const key = (p: Pos) => `${p.x},${p.y}`;
+const hexToNum = (hex: string) => parseInt(hex.slice(1), 16);
+
+export class BoardView {
+  readonly root = new Container();
+  private readonly checker = new Container();
+  private checkerSize = '';
+  private readonly territory = new Graphics();
+  private readonly cells = new Container();
+  private readonly overlay = new Container();
+  private readonly hoverLayer = new Container();
+  private readonly effects = new Container();
+  private readonly tileViews = new Map<string, Container>();
+
+  private state: GameState | null = null;
+  private options: BoardViewOptions = { activePlayer: 1, selectedCard: null, selectedPos: null, phase: 'place' };
+  private hovered: Pos | null = null;
+  private pulse = 0;
+  private scale = 1;
+
+  constructor(
+    private readonly app: Application,
+    private readonly callbacks: BoardCallbacks,
+  ) {
+    this.root.addChild(this.checker, this.territory, this.cells, this.overlay, this.hoverLayer, this.effects);
+    this.root.eventMode = 'static';
+    this.root.on('pointermove', (e) => this.pointerMove(e));
+    this.root.on('pointerleave', () => this.setHover(null));
+    this.root.on('pointertap', (e) => {
+      if (e.button !== 0) return;
+      const p = this.cellAt(e);
+      if (p) this.callbacks.onClick(p);
+    });
+    this.root.on('rightclick', () => this.callbacks.onRightClick());
+    app.stage.addChild(this.root);
+
+    // Active player's territory pulses (XNA PlayerHighLights: alpha .8–1 over 1.4s).
+    app.ticker.add((t) => {
+      this.pulse += t.deltaMS / 1000;
+      this.territory.alpha = 0.85 + 0.15 * Math.sin((this.pulse * Math.PI * 2) / 1.4);
+    });
+  }
+
+  get nativeSize() {
+    return { width: (this.state?.width ?? 8) * CELL, height: (this.state?.height ?? 6) * CELL };
+  }
+
+  /** Where the card at `pos` is on screen, in viewport (CSS) pixels. */
+  cellClientRect(pos: Pos): DOMRect {
+    const r = this.app.canvas.getBoundingClientRect();
+    const k = r.width / this.nativeSize.width; // CSS px per native px
+    return new DOMRect(r.left + (pos.x * CELL + INSET) * k, r.top + (pos.y * CELL + INSET) * k, CARD_SIZE * k, CARD_SIZE * k);
+  }
+
+  /** The board cell under a viewport (CSS) point, or null when it's off the board. */
+  cellAtClient(clientX: number, clientY: number): Pos | null {
+    if (!this.state) return null;
+    const r = this.app.canvas.getBoundingClientRect();
+    const k = r.width / this.nativeSize.width; // CSS px per native px
+    const x = Math.floor((clientX - r.left) / k / CELL);
+    const y = Math.floor((clientY - r.top) / k / CELL);
+    if (clientX < r.left || clientY < r.top || x >= this.state.width || y >= this.state.height) return null;
+    return { x, y };
+  }
+
+  /** Hover a cell from outside the canvas (e.g. while dragging a hand card over the board). */
+  hoverCell(p: Pos | null) {
+    this.setHover(p);
+  }
+
+  setScale(scale: number) {
+    this.scale = scale;
+    this.root.scale.set(scale);
+    if (this.state) this.render();
+  }
+
+  update(state: GameState, options: BoardViewOptions) {
+    this.state = state;
+    this.options = options;
+    this.render();
+  }
+
+  // ------------------------------------------------------------------ rendering
+
+  private render() {
+    const s = this.state!;
+    const { width, height } = this.nativeSize;
+    this.root.hitArea = new Rectangle(0, 0, width, height);
+
+    // Checkerboard (only rebuilt when the board size changes).
+    if (this.checkerSize !== `${s.width}x${s.height}`) {
+      this.checkerSize = `${s.width}x${s.height}`;
+      this.checker.removeChildren().forEach((c) => c.destroy());
+      for (let y = 0; y < s.height; y++)
+        for (let x = 0; x < s.width; x++) {
+          const sq = new Sprite(tex(boardAsset((x + y) % 2 === 0 ? 'tile_blue' : 'tile_white')));
+          sq.position.set(x * CELL, y * CELL);
+          this.checker.addChild(sq);
+        }
+    }
+
+    this.renderTerritory();
+    this.renderCells();
+    this.renderOverlay();
+    this.renderHover();
+  }
+
+  /** Each owned tile fills its whole cell in the owner's colour; the card covers the middle,
+   * leaving a coloured border that merges with adjacent tiles of the same owner. */
+  private renderTerritory() {
+    const s = this.state!;
+    const g = this.territory;
+    g.clear();
+    for (let y = 0; y < s.height; y++)
+      for (let x = 0; x < s.width; x++) {
+        const t = s.board[y]?.[x];
+        if (!t || t.owner === null) continue;
+        const player = s.players.find((p) => p.id === t.owner);
+        if (!player) continue;
+        const active = t.owner === this.options.activePlayer;
+        g.rect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2).fill({
+          color: hexToNum(player.color),
+          alpha: active ? 1 : 0.75,
+        });
+        // close the gap to same-owner neighbours so territories read as one region
+        if (s.board[y]?.[x + 1]?.owner === t.owner)
+          g.rect(x * CELL + CELL - 1, y * CELL + 1, 2, CELL - 2).fill({ color: hexToNum(player.color), alpha: active ? 1 : 0.75 });
+        if (s.board[y + 1]?.[x]?.owner === t.owner)
+          g.rect(x * CELL + 1, y * CELL + CELL - 1, CELL - 2, 2).fill({ color: hexToNum(player.color), alpha: active ? 1 : 0.75 });
+      }
+  }
+
+  private renderCells() {
+    const s = this.state!;
+    this.cells.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.tileViews.clear();
+    const textRes = this.scale * 2;
+
+    for (let y = 0; y < s.height; y++)
+      for (let x = 0; x < s.width; x++) {
+        const pos = { x, y };
+        const tile = getTile(s, pos);
+        if (!tile) continue;
+        const view = createCardView(getCard(tile.card), tile.sprite, textRes);
+        view.pivot.set(CARD_SIZE / 2, CARD_SIZE / 2);
+        view.position.set(x * CELL + INSET + CARD_SIZE / 2, y * CELL + INSET + CARD_SIZE / 2);
+        view.addChild(this.slotBadges(s, pos));
+        this.cells.addChild(view);
+        this.tileViews.set(key(pos), view);
+      }
+  }
+
+  /** Small squares along the bottom edge: units (left, owner colour) and buildings (right, brown).
+   * Filled = occupied, hollow = free slot. */
+  private slotBadges(s: GameState, pos: Pos): Graphics {
+    const tile = getTile(s, pos)!;
+    const stats = tileStats(s, pos);
+    const owner = s.players.find((p) => p.id === tile.owner);
+    const unitColor = owner ? hexToNum(owner.color) : 0x888888;
+    const g = new Graphics();
+    const size = 4;
+    const step = 5;
+    const y = CARD_SIZE - 7;
+    const maxShown = 6;
+    const units = Math.min(stats.unitSlots, maxShown);
+    const buildings = Math.min(stats.buildingSlots, maxShown);
+
+    // Each group sits on its own tray (1px around the pips, clear of the art and frame) so the pips read as
+    // indicators rather than card art: metal for units, dark oak for buildings.
+    const UNIT_TRAY = { fill: 0x56616b, pip: unitColor, free: 0xc9d1d8 };
+    const BUILDING_TRAY = { fill: 0x4e2f16, pip: 0xc9a46a, free: 0xc9a46a };
+    const tray = (left: number, count: number, colors: typeof UNIT_TRAY) => {
+      if (count === 0) return;
+      const w = count * step + 1;
+      g.rect(left, y - 1, w, size + 2).fill({ color: colors.fill });
+    };
+    tray(4, units, UNIT_TRAY);
+    tray(CARD_SIZE - 5 - buildings * step, buildings, BUILDING_TRAY);
+
+    // Filled = occupied (unit: owner colour, building: light oak); hollow = free slot.
+    const pip = (x: number, filled: boolean, color: number, free: number) => {
+      if (filled) g.rect(x, y, size, size).fill({ color });
+      else g.rect(x, y, size, size).stroke({ color: free, alpha: 0.8, width: 1, alignment: 1 });
+    };
+    for (let i = 0; i < units; i++) pip(5 + i * step, i < tile.units.length, UNIT_TRAY.pip, UNIT_TRAY.free);
+    for (let i = 0; i < buildings; i++)
+      pip(CARD_SIZE - 5 - size - i * step, i < tile.buildings.length, BUILDING_TRAY.pip, BUILDING_TRAY.free);
+    return g;
+  }
+
+  /** Where the active player can play: empty spots for tiles, green wash for units/buildings. */
+  private renderOverlay() {
+    const s = this.state!;
+    this.overlay.removeChildren().forEach((c) => c.destroy());
+    const { activePlayer, selectedCard, selectedPos, move } = this.options;
+    const wash = new Graphics();
+    this.overlay.addChild(wash);
+
+    if (this.options.phase === 'move') {
+      const targets = move ? moveTargets(s, move) : null;
+      // Grey out every tile you can't use right now. Picking a group: anything that isn't one of
+      // your tiles with units that can still move or attack. Moving a group: anything it can't reach.
+      const usable = (x: number, y: number, t: NonNullable<ReturnType<typeof getTile>>) =>
+        move
+          ? (x === move.from.x && y === move.from.y) || targets!.has(`${x},${y}`)
+          : t.owner === activePlayer && canActFrom(s, activePlayer, { x, y });
+      for (let y = 0; y < s.height; y++)
+        for (let x = 0; x < s.width; x++) {
+          const t = s.board[y]?.[x];
+          if (t && !usable(x, y, t))
+            wash.rect(x * CELL + INSET, y * CELL + INSET, CARD_SIZE, CARD_SIZE).fill({ color: 0x2a2a2a, alpha: 0.5 });
+        }
+      if (move) {
+        // reachable destinations
+        for (const r of targets!.values()) {
+          const d = r.path.at(-1)!;
+          wash.rect(d.x * CELL + INSET, d.y * CELL + INSET, CARD_SIZE, CARD_SIZE).fill({ color: 0x7cff7c, alpha: 0.22 });
+        }
+        const sel = new Sprite(tex(boardAsset('selected')));
+        sel.position.set(move.from.x * CELL + INSET, move.from.y * CELL + INSET);
+        this.overlay.addChild(sel);
+      } else {
+        // tiles with units that could move: a faint marker so players know where to click
+        for (let y = 0; y < s.height; y++)
+          for (let x = 0; x < s.width; x++) {
+            const t = s.board[y]?.[x];
+            if (t && t.owner === activePlayer && canActFrom(s, activePlayer, { x, y }))
+              wash.rect(x * CELL + INSET, y * CELL + INSET, CARD_SIZE, CARD_SIZE).fill({ color: 0xffe066, alpha: 0.14 });
+          }
+      }
+      return;
+    }
+
+    if (this.options.phase === 'setup' && s.setup?.exclusiveQuadrants) this.drawQuadrants(wash);
+
+    for (let y = 0; y < s.height; y++)
+      for (let x = 0; x < s.width; x++) {
+        const pos = { x, y };
+        const tile = getTile(s, pos);
+        const px = x * CELL + INSET;
+        const py = y * CELL + INSET;
+
+        if (selectedCard) {
+          const ok = validate(s, { type: 'place', player: activePlayer, card: selectedCard, pos }).ok;
+          if (!ok) continue;
+          if (isTileKind(getCard(selectedCard).kind)) {
+            const spot = new Sprite(tex(boardAsset('emptyspot')));
+            spot.position.set(px, py);
+            this.overlay.addChild(spot);
+            wash.rect(px + 2, py + 2, CARD_SIZE - 4, CARD_SIZE - 4).fill({ color: 0x7cff7c, alpha: 0.18 });
+          } else {
+            wash.rect(px, py, CARD_SIZE, CARD_SIZE).fill({ color: 0x7cff7c, alpha: 0.22 });
+          }
+        } else if (!tile) {
+          // XNA showed the empty-spot outline wherever the active player could expand.
+          // Board rules only (Fields is free and has no requirements), ignoring the hand.
+          if (canPlace(s, activePlayer, 'Fields', pos).ok) {
+            const spot = new Sprite(tex(boardAsset('emptyspot')));
+            spot.position.set(px, py);
+            spot.alpha = 0.6;
+            this.overlay.addChild(spot);
+          }
+        }
+      }
+
+    if (selectedPos) {
+      const sel = new Sprite(tex(boardAsset('selected')));
+      sel.position.set(selectedPos.x * CELL + INSET, selectedPos.y * CELL + INSET);
+      this.overlay.addChild(sel);
+    }
+  }
+
+  /**
+   * Setup phase: divide the board into quarters and tint the ones other players settled.
+   * On odd sizes the middle row/column is no-man's-land: darkened, with a divider on each side.
+   */
+  private drawQuadrants(g: Graphics) {
+    const s = this.state!;
+    const W = s.width * CELL;
+    const H = s.height * CELL;
+    for (const { pos, tile } of tiles(s)) {
+      if (tile.owner === null || tile.owner === this.options.activePlayer) continue;
+      const q = quadrantOf(s, pos);
+      if (q === null) continue;
+      const color = hexToNum(s.players.find((p) => p.id === tile.owner)?.color ?? '#888888');
+      const b = quadrantBounds(s, q);
+      g.rect(b.x0 * CELL, b.y0 * CELL, (b.x1 - b.x0) * CELL, (b.y1 - b.y0) * CELL).fill({ color, alpha: 0.18 });
+    }
+    const lo = (size: number) => Math.floor(size / 2);
+    const hi = (size: number) => Math.ceil(size / 2);
+    // no-man's-land strips on odd sizes
+    if (s.width % 2 === 1) g.rect(lo(s.width) * CELL, 0, CELL, H).fill({ color: 0x10181f, alpha: 0.35 });
+    if (s.height % 2 === 1) g.rect(0, lo(s.height) * CELL, W, CELL).fill({ color: 0x10181f, alpha: 0.35 });
+    // 2px dividers on the cell edges (two per axis when there is a middle line)
+    const lines = (size: number) => [...new Set([lo(size), hi(size)])].filter((i) => i > 0 && i < size);
+    for (const x of lines(s.width)) g.rect(x * CELL - 1, 0, 2, H).fill({ color: 0xf1e9d2, alpha: 0.7 });
+    for (const y of lines(s.height)) g.rect(0, y * CELL - 1, W, 2).fill({ color: 0xf1e9d2, alpha: 0.7 });
+  }
+
+  private renderHover() {
+    this.hoverLayer.removeChildren().forEach((c) => c.destroy());
+    const p = this.hovered;
+    if (!p || !this.state) return;
+    const { selectedCard, activePlayer, move } = this.options;
+    const px = p.x * CELL + INSET;
+    const py = p.y * CELL + INSET;
+
+    if (this.options.phase === 'move' && move) {
+      const route = moveTargets(this.state, move).get(key(p));
+      if (route) {
+        this.drawTrail(route.path);
+        this.costLabel(p, route.cost);
+        this.hoverAt(p, 'hover_move');
+        return;
+      }
+      if (attackTargets(this.state, activePlayer, move.from).some((n) => n.x === p.x && n.y === p.y)) {
+        this.hoverAt(p, 'hover_attack');
+        return;
+      }
+    }
+
+    if (selectedCard) {
+      const ok = validate(this.state, { type: 'place', player: activePlayer, card: selectedCard, pos: p }).ok;
+      if (!ok) {
+        const g = new Graphics().rect(px, py, CARD_SIZE, CARD_SIZE).fill({ color: 0xff3030, alpha: 0.25 });
+        this.hoverLayer.addChild(g);
+      }
+    }
+    this.hoverAt(p, 'hover');
+  }
+
+  private hoverAt(p: Pos, sprite: string) {
+    const h = new Sprite(tex(boardAsset(sprite)));
+    h.position.set(p.x * CELL + INSET, p.y * CELL + INSET);
+    this.hoverLayer.addChild(h);
+  }
+
+  /**
+   * XNA SelectionTrail: each tile on the path gets bar segments from its centre towards
+   * the previous/next tile. The 32px sprite is tiled out to 36px to bridge the 8px gap.
+   */
+  private drawTrail(path: Pos[]) {
+    const half = CELL / 2;
+    path.forEach((pos, i) => {
+      const cx = pos.x * CELL + half;
+      const cy = pos.y * CELL + half;
+      for (const other of [path[i - 1], path[i + 1]]) {
+        if (!other) continue;
+        // Tiled, not stretched, so the bar keeps whole art pixels.
+        const t = tex(boardAsset('selection_trail'));
+        const seg = new TilingSprite({ texture: t, width: half, height: t.height });
+        seg.anchor.set(1, 0.5); // bar extends from the centre towards -x before rotation
+        seg.position.set(cx, cy);
+        const dx = other.x - pos.x;
+        const dy = other.y - pos.y;
+        seg.rotation = dx === -1 ? 0 : dx === 1 ? Math.PI : dy === -1 ? Math.PI / 2 : -Math.PI / 2;
+        this.hoverLayer.addChild(seg);
+      }
+    });
+  }
+
+  /** Movement points the hovered route costs each unit (no icon: movement has no art yet). */
+  private costLabel(p: Pos, cost: number) {
+    const label = new Text({
+      text: `${cost} move`,
+      resolution: this.scale * 2,
+      style: { fontFamily: 'Pixelify Sans', fontSize: 14, fontWeight: '600', fill: 0xffffff, stroke: { color: 0x1e1610, width: 3 } },
+    });
+    label.anchor.set(0.5, 0);
+    label.position.set(p.x * CELL + CELL / 2, p.y * CELL + INSET + 26);
+    this.hoverLayer.addChild(label);
+  }
+
+  // ------------------------------------------------------------------ input
+
+  private cellAt(e: FederatedPointerEvent): Pos | null {
+    const local = this.root.toLocal(e.global);
+    const x = Math.floor(local.x / CELL);
+    const y = Math.floor(local.y / CELL);
+    if (!this.state || x < 0 || y < 0 || x >= this.state.width || y >= this.state.height) return null;
+    return { x, y };
+  }
+
+  private pointerMove(e: FederatedPointerEvent) {
+    this.setHover(this.cellAt(e));
+  }
+
+  private setHover(p: Pos | null) {
+    const same = p === this.hovered || (p && this.hovered && p.x === this.hovered.x && p.y === this.hovered.y);
+    if (same) return;
+    this.hovered = p;
+    this.renderHover();
+    this.callbacks.onHover(p);
+  }
+
+  // ------------------------------------------------------------------ event playback
+
+  /** Animate a batch of events. Resolves when all animations are done. */
+  async play(events: GameEvent[]): Promise<void> {
+    const pending: Promise<void>[] = [];
+    let harvestIndex = 0;
+    for (const e of events) {
+      if (e.type === 'placed') pending.push(this.popTile(e.pos));
+      if (e.type === 'moved') pending.push(this.walkUnits(e.to, e.units, e.path));
+      if (e.type === 'occupied') pending.push(this.walkUnits(e.to, e.units, [e.from, e.to]));
+      if (e.type === 'captured') pending.push(this.popTile(e.pos));
+      if (e.type === 'harvested') {
+        // stagger like the XNA HarvestingPhase (0.15s between tiles)
+        const delay = harvestIndex++ * 0.15;
+        pending.push(wait(this.app.ticker, delay).then(() => this.floatIcon(e.pos, RESOURCE_ICON[e.resource], e.amount)));
+      }
+    }
+    await Promise.all(pending);
+  }
+
+  /** Moved units' sprites walk tile by tile along the route, slightly staggered. */
+  private async walkUnits(dest: Pos, uids: number[], path: Pos[]): Promise<void> {
+    const tile = this.state && getTile(this.state, dest);
+    if (!tile || path.length < 2) return;
+    const STEP = 0.16;
+    const walkers = uids.map(async (uid, i) => {
+      const unit = tile.units.find((u) => u.uid === uid);
+      if (!unit) return;
+      await wait(this.app.ticker, i * 0.08);
+      const s = new Sprite(tex(cardAsset(unit.sprite)));
+      s.anchor.set(0.5, 0.5);
+      const at = (p: Pos) => ({ x: p.x * CELL + CELL / 2 + (i % 2 ? 6 : -6), y: p.y * CELL + CELL / 2 + 8 });
+      const start = at(path[0]!);
+      s.position.set(start.x, start.y);
+      this.effects.addChild(s);
+      for (let k = 1; k < path.length; k++) {
+        const a = at(path[k - 1]!);
+        const b = at(path[k]!);
+        if (b.x !== a.x) s.scale.x = b.x > a.x ? -1 : 1; // sprites face left; flip when walking right
+        await tween(this.app.ticker, STEP, (t) => {
+          s.position.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 4);
+        });
+      }
+      await tween(this.app.ticker, 0.15, (t) => (s.alpha = 1 - t));
+      s.destroy();
+    });
+    await Promise.all(walkers);
+  }
+
+  /** XNA DroppedCard: quick 0.8 → 1 scale bounce. */
+  private popTile(pos: Pos): Promise<void> {
+    const view = this.tileViews.get(key(pos));
+    if (!view) return Promise.resolve();
+    return tween(this.app.ticker, 0.25, (t) => view.scale.set(0.8 + 0.2 * easeOutBack(t)));
+  }
+
+  /** Resource icon + amount rising and fading out of a tile. */
+  private async floatIcon(pos: Pos, icon: string, amount: number): Promise<void> {
+    const c = new Container();
+    const sprite = new Sprite(tex(iconAsset(icon)));
+    const label = new Text({
+      text: `+${amount}`,
+      resolution: this.scale * 2,
+      style: { fontFamily: 'Pixelify Sans', fontSize: 16, fontWeight: '600', fill: 0xffffff, stroke: { color: 0x1e1610, width: 3 } },
+    });
+    label.position.set(32, 6);
+    c.addChild(sprite, label);
+    const startX = pos.x * CELL + CELL / 2 - 24;
+    const startY = pos.y * CELL + CELL / 2 - 16;
+    c.position.set(startX, startY);
+    c.alpha = 0;
+    this.effects.addChild(c);
+    await tween(this.app.ticker, 0.9, (t) => {
+      c.y = startY - 26 * easeOutCubic(t);
+      c.alpha = t < 0.25 ? t / 0.25 : 1 - easeInCubic(Math.max(0, (t - 0.6) / 0.4));
+    });
+    c.destroy({ children: true });
+  }
+}

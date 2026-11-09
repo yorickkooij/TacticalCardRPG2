@@ -1,0 +1,222 @@
+/*
+ * Pixel UI frames ported from the XNA project (GameManagement/UI/Frame.cs).
+ *
+ * Frame.DrawFrame cut a square texture into a 3×3 grid, drew the corners as-is and
+ * TILED the edges and middle. CSS border-image with `repeat` does exactly that.
+ * --art is the CSS length of one art pixel (a whole number of device pixels, see
+ * applyPixelScale in main.ts); --px (1 or 2) doubles the frames on large screens.
+ * --u = one frame pixel. Every image size in the UI must be an integer multiple of
+ * --art, so all art pixels stay visible and crisp.
+ *
+ *   box_wood.png   48×48, 16px slices  → wooden window (Settings.standardUIBox)
+ *   tooltip.png    48×48, 16px slices  → cream paper (tooltips)
+ *   box_text.png   48×48, 16px slices  → wooden frame around a white field (search bar)
+ *   button_*.png   64×32, 6px slices   → buttons_wood.png split into normal/hover/pressed
+ *   box_wood_bar   48×8,  16px ends    → wooden bar, used under headings
+ */
+
+:root {
+  --art: 1px;
+  --px: 1;
+  --u: calc(var(--art) * var(--px));
+  /* palette sampled from the UI textures */
+  --wood-dark: #3a2221;
+  --wood-mid: #4e392c;
+  --wood: #615736;
+  --leaf: #6a894e;
+  --leaf-light: #629d59;
+  --paper: #e2e4d6;
+  --ink: #2a2016;
+  --frame: calc(16 * var(--u));
+}
+
+.frame-wood,
+.frame-paper,
+.frame-field {
+  border-style: solid;
+  border-width: var(--frame);
+  border-image-width: var(--frame);
+  border-image-repeat: repeat;
+  image-rendering: pixelated;
+  background: none;
+}
+
+.frame-wood {
+  border-image-source: url(/assets/ui/box_wood.png);
+  border-image-slice: 16 fill;
+  color: var(--text);
+}
+
+.frame-paper {
+  border-image-source: url(/assets/ui/tooltip.png);
+  border-image-slice: 16 fill;
+  color: var(--ink);
+}
+
+.frame-field {
+  border-image-source: url(/assets/ui/box_text.png);
+  border-image-slice: 16 fill;
+  color: var(--ink);
+}
+
+/* Wooden bar under a heading (box_wood_bar: 16px end caps, tiled middle). */
+.bar-under {
+  position: relative;
+  padding-bottom: calc(10px * var(--px));
+}
+
+.bar-under::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(8 * var(--u));
+  border-style: solid;
+  border-width: 0 calc(16 * var(--u));
+  border-image: url(/assets/ui/box_wood_bar.png) 0 16 fill / 0 calc(16 * var(--u)) repeat;
+  image-rendering: pixelated;
+}
+
+/* ------------------------------------------------------------------ buttons (ButtonWindowObject) */
+
+button {
+  border-style: solid;
+  border-width: calc(6 * var(--u));
+  border-image: url(/assets/ui/button_normal.png) 6 fill / calc(6 * var(--u)) repeat;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--text);
+  text-shadow: 0 1px 0 var(--wood-dark);
+  padding: 2px 8px;
+}
+
+button:hover:not(:disabled) {
+  border-image-source: url(/assets/ui/button_hover.png);
+  background: none;
+}
+
+button:active:not(:disabled) {
+  border-image-source: url(/assets/ui/button_pressed.png);
+}
+
+button:active:not(:disabled) > * {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 1;
+  filter: grayscale(0.7) brightness(0.75);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button.primary {
+  border-image-source: url(/assets/ui/button_normal.png);
+  background: none;
+  font-weight: 600;
+  font-size: 16px;
+  padding: 4px 10px;
+}
+
+button.primary:hover:not(:disabled) {
+  border-image-source: url(/assets/ui/button_hover.png);
+  background: none;
+}
+
+/* Selected state: the light-blue/blue pair from buttonhighlights.png */
+button.selected {
+  border-image-source: url(/assets/ui/button_pressed.png);
+  outline: 2px solid #99d9ea;
+  outline-offset: -2px;
+}
+
+/* ------------------------------------------------------------------ skin: which parts get which frame */
+
+/* wooden windows (Settings.standardUIBox) */
+.topbar,
+.side-head,
+.panel-section,
+.tab,
+.deck-window,
+.hand-window,
+.pass-card,
+.combat-dialog,
+.board-frame {
+  border-style: solid;
+  border-width: var(--frame);
+  border-image: url(/assets/ui/box_wood.png) 16 fill / var(--frame) repeat;
+  image-rendering: pixelated;
+  background: none;
+}
+
+/* paper (Settings.tooltip) */
+.tooltip,
+.toast,
+.log {
+  border-style: solid;
+  border-width: var(--frame);
+  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--frame) repeat;
+  image-rendering: pixelated;
+  background: none;
+  color: var(--ink);
+}
+
+.tooltip {
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+.topbar {
+  margin: 8px 16px 0;
+  padding: 0 4px;
+}
+
+.log li:first-child {
+  color: var(--ink);
+}
+
+.log li.turn {
+  color: #8a5a10;
+}
+
+.combat-dialog {
+  padding: 0;
+}
+
+.combat-head {
+  background: var(--wood-mid);
+  margin: 0 0 4px;
+}
+
+/* inner dark wells on wood */
+.phases li,
+.hp {
+  background: var(--wood-dark);
+}
+
+.phases li.done {
+  color: #8c7b62;
+}
+
+.info .contents li.picked {
+  background: rgba(153, 217, 234, 0.12);
+  border-color: #99d9ea;
+}
+
+/* Player names on wood: a colour chip instead of coloured text (red on brown is unreadable). */
+.chip,
+.side h3 {
+  display: inline-block;
+  padding: 0 5px;
+  background: var(--pc);
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+
+.pass-card h2.chip {
+  padding: 2px 10px;
+}

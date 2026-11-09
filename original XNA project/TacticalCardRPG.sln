@@ -1,0 +1,52 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 11.00
+# Visual Studio 2010
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TacticalCardRPG", "TacticalCardRPG\TacticalCardRPG\TacticalCardRPG.csproj", "{7B742831-B70C-4054-A3CA-9BE25C32124E}"
+	ProjectSection(ProjectDependencies) = postProject
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9} = {442D2F93-7D9B-4A26-B87B-9DD098D513A9}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TacticalCardRPGContent", "TacticalCardRPG\TacticalCardRPGContent\TacticalCardRPGContent.contentproj", "{6614A5D4-3FF7-4844-B04D-6E444CCE17EF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GameManagement", "GameManagement\GameManagement.csproj", "{442D2F93-7D9B-4A26-B87B-9DD098D513A9}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CardDataTypes", "CardBluePrints\CardDataTypes.csproj", "{23D3EA95-8923-459B-8793-12201FC2D731}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{7B742831-B70C-4054-A3CA-9BE25C32124E}.Debug|Any CPU.ActiveCfg = Debug|x86
+		{7B742831-B70C-4054-A3CA-9BE25C32124E}.Debug|Any CPU.Build.0 = Debug|x86
+		{7B742831-B70C-4054-A3CA-9BE25C32124E}.Debug|x86.ActiveCfg = Debug|x86
+		{7B742831-B70C-4054-A3CA-9BE25C32124E}.Debug|x86.Build.0 = Debug|x86
+		{7B742831-B70C-4054-A3CA-9BE25C32124E}.Release|Any CPU.ActiveCfg = Release|x86
+		{7B742831-B70C-4054-A3CA-9BE25C32124E}.Release|x86.ActiveCfg = Release|x86
+		{7B742831-B70C-4054-A3CA-9BE25C32124E}.Release|x86.Build.0 = Release|x86
+		{6614A5D4-3FF7-4844-B04D-6E444CCE17EF}.Debug|Any CPU.ActiveCfg = Debug|x86
+		{6614A5D4-3FF7-4844-B04D-6E444CCE17EF}.Debug|x86.ActiveCfg = Debug|x86
+		{6614A5D4-3FF7-4844-B04D-6E444CCE17EF}.Release|Any CPU.ActiveCfg = Release|x86
+		{6614A5D4-3FF7-4844-B04D-6E444CCE17EF}.Release|x86.ActiveCfg = Release|x86
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9}.Debug|Any CPU.ActiveCfg = Debug|x86
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9}.Debug|Any CPU.Build.0 = Debug|x86
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9}.Debug|x86.ActiveCfg = Debug|x86
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9}.Debug|x86.Build.0 = Debug|x86
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9}.Release|Any CPU.ActiveCfg = Release|x86
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9}.Release|x86.ActiveCfg = Release|x86
+		{442D2F93-7D9B-4A26-B87B-9DD098D513A9}.Release|x86.Build.0 = Release|x86
+		{23D3EA95-8923-459B-8793-12201FC2D731}.Debug|Any CPU.ActiveCfg = Debug|x86
+		{23D3EA95-8923-459B-8793-12201FC2D731}.Debug|Any CPU.Build.0 = Debug|x86
+		{23D3EA95-8923-459B-8793-12201FC2D731}.Debug|x86.ActiveCfg = Debug|x86
+		{23D3EA95-8923-459B-8793-12201FC2D731}.Debug|x86.Build.0 = Debug|x86
+		{23D3EA95-8923-459B-8793-12201FC2D731}.Release|Any CPU.ActiveCfg = Release|x86
+		{23D3EA95-8923-459B-8793-12201FC2D731}.Release|x86.ActiveCfg = Release|x86
+		{23D3EA95-8923-459B-8793-12201FC2D731}.Release|x86.Build.0 = Release|x86
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tactical Card RPG</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/frames.css" />
+    <link rel="stylesheet" href="/src/hud.css" />
+  </head>
+  <body class="game">
+    <div class="screen">
+      <!-- XNA PlayerInfoTab: wooden tabs hanging from the top edge; always expanded, the active player in colour -->
+      <nav id="players" class="tabs" aria-label="Players"></nav>
+
+      <main id="board" class="field">
+        <div id="board-frame" class="board-frame">
+          <div id="banner" class="banner" aria-live="polite"></div>
+          <div id="toast" class="toast" role="status" hidden>
+            <span>Nothing left to draw or play.</span>
+            <button id="toast-action" type="button" class="primary"></button>
+          </div>
+        </div>
+      </main>
+
+      <!-- XNA CardsUI: deck window + hand window along the bottom; raised during placement -->
+      <section id="hand-bar" class="hand-bar" aria-label="Your cards">
+        <div class="deck-window">
+          <button id="deck" type="button" class="deck" title="Draw a card">
+            <span id="deck-stack" class="deck-stack"><img id="deck-top" alt="Top of deck" /></span>
+          </button>
+          <span id="deck-label" class="deck-label"></span>
+          <button id="shuffle" type="button" class="shuffle" title="Shuffle your deck: you'll see the back of a new top card">Shuffle</button>
+        </div>
+        <div class="hand-window">
+          <h2 id="hand-title" class="hand-title">Hand</h2>
+          <div id="hand" class="hand-cards"></div>
+        </div>
+      </section>
+
+      <!-- XNA InfoWindow: full-height column on the right -->
+      <aside class="sidebar">
+        <header class="side-head">
+          <h1>Tactical Card RPG</h1>
+          <div class="actions">
+            <select id="scenario" title="Scenario for the next new game" aria-label="Scenario"></select>
+            <button id="new-game" type="button">New game</button>
+            <a class="gallery-link" href="/gallery.html" title="Card gallery">Cards</a>
+          </div>
+        </header>
+        <section class="panel-section turn-panel">
+          <div class="turn-head bar-under">
+            <h2 id="turn-title">Turn</h2>
+            <ol class="phases" aria-label="Phases">
+              <li data-phase="harvest">Harvest</li>
+              <li data-phase="place">Place</li>
+              <li data-phase="move">Move</li>
+            </ol>
+          </div>
+          <p id="phase-help" class="hint"></p>
+          <p id="status" class="status">Pick a card, then click the board. Right-click or Esc to cancel.</p>
+          <button id="end-phase" type="button" class="primary" title="Space">End phase</button>
+          <p id="harvest-preview" class="hint"></p>
+          <div id="goals" class="goals" aria-label="Objectives"></div>
+        </section>
+        <!-- shown only while choosing units to move (the hover window can't hold clickable controls) -->
+        <section id="selection" class="panel-section selection-panel" hidden>
+          <h2 id="selection-title" class="bar-under">Moving</h2>
+          <div id="selection-body" class="info"></div>
+        </section>
+        <ol id="log" class="log" aria-live="polite"></ol>
+      </aside>
+    </div>
+    <!-- floating tile/card info (XNA Tooltip) -->
+    <div id="hover-card" class="hover-card info" role="tooltip" hidden></div>
+    <div id="combat" class="combat" hidden></div>
+    <div id="pass" class="pass" hidden>
+      <div class="pass-card">
+        <p class="hint" id="pass-round"></p>
+        <h2 id="pass-title" class="chip"></h2>
+        <p>Pass the device. Your hand stays hidden until you start.</p>
+        <button id="pass-start" type="button" class="primary">Start turn</button>
+      </div>
+    </div>
+    <div id="gameover" class="pass gameover" hidden>
+      <div class="pass-card">
+        <p class="hint">Game over</p>
+        <h2 id="gameover-title" class="chip"></h2>
+        <p id="gameover-detail"></p>
+        <ul id="gameover-losses" class="hint"></ul>
+        <div class="gameover-actions">
+          <button id="gameover-new" type="button" class="primary">New game</button>
+          <button id="gameover-view" type="button">View the board</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

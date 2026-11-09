@@ -1,0 +1,322 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<XnaContent>
+  <!--Units-->
+  <Asset Type="CardDataTypes.CardData[]">
+    <Item>
+      <type>Unit</type>
+      <name>Archer</name>
+      <desc>An archer is most effective in an open place, with no one to sneak up on him.</desc>
+      <foodcost>2</foodcost>
+      <woodcost>2</woodcost>
+      
+      <stealth>3</stealth>
+      <ranged>5</ranged>
+      <melee>2</melee>
+      <health>6</health>
+
+      <cardBonuses Type="CardDataTypes.BonusData[]">
+        <Item>
+          <condition Type ="CardDataTypes.PlaceCheckData">
+            <target>Assassin</target>
+          </condition>
+          <stealth>1</stealth>
+        </Item>
+      </cardBonuses>
+    </Item>
+
+    <Item>
+      <type>Unit</type>
+      <name>Knight</name>
+      <desc>A knight is a very well trained unit, with exceptional melee skills.</desc>
+      <foodcost>2</foodcost>
+      <metalcost>2</metalcost>
+      
+      <stealth>1</stealth>
+      <ranged>1</ranged>
+      <melee>6</melee>
+      <health>8</health>
+
+      <cardBonuses Type="CardDataTypes.BonusData[]">
+        <Item>
+          <condition Type ="CardDataTypes.PlaceCheckData">
+            <target>Archer</target>
+          </condition>
+          <ranged>1</ranged>
+        </Item>
+      </cardBonuses>
+    </Item>
+
+    <Item>
+      <type>Unit</type>
+      <name>Assassin</name>
+      <desc>An assassin makes good use of stealth. You won't ever know what hit you.</desc>
+      <foodcost>2</foodcost>
+      <woodcost>1</woodcost>
+      <metalcost>1</metalcost>
+      
+      <stealth>5</stealth>
+      <ranged>3</ranged>
+      <melee>4</melee>
+      <health>4</health>
+
+      <cardBonuses Type="CardDataTypes.BonusData[]">
+        <Item>
+          <condition Type ="CardDataTypes.PlaceCheckData">
+            <target>Knight</target>
+          </condition>
+          <melee>1</melee>
+        </Item>
+      </cardBonuses>
+    </Item>
+    
+    <Item>
+      <type>Unit</type>
+      <name>Farmer</name>
+      <desc>A farmer.</desc>
+      <food>1</food>
+      <foodcost>1</foodcost>
+
+      <melee>2</melee>
+      <health>4</health>
+    </Item>
+    
+    <Item>
+      <type>Unit</type>
+      <name>Lumberjack</name>
+      <desc>A lumberjack.</desc>
+      <wood>1</wood>
+      <foodcost>1</foodcost>
+      
+      <stealth>1</stealth>
+      <melee>2</melee>
+      <health>3</health>
+    </Item>
+    
+    <Item>
+      <type>Unit</type>
+      <name>Miner</name>
+      <desc>A miner.</desc>
+      <metal>1</metal>
+      <foodcost>1</foodcost>
+
+      <stealth>2</stealth>
+      <melee>1</melee>
+      <health>3</health>
+    </Item>
+      <!--Settlements-->
+    <Item>
+      <type>Settlement</type>
+      <name>Village</name>
+      <desc>A small Village. Few people live here. Therefore, the facilities are pretty limited.\nThis card can be expanded with 1 building.</desc>
+
+      <ap>3</ap>
+
+      <units>3</units>
+      <buildings>4</buildings>
+    </Item>
+
+    <!--Buildings-->
+    <Item>
+      <type>Building</type>
+      <name>Road</name>
+      <desc>This Road allows for easier transportation over the environment it was built on.</desc>
+
+      <ap>1</ap>
+      <travelcost>-1</travelcost>
+
+      <buildings>1</buildings>
+    </Item>
+
+    <Item>
+      <type>Building</type>
+      <name>Inn</name>
+      <desc>A perfect way of stress relief for as long as man can remember.</desc>
+
+      <food>1</food>
+
+      <foodcost>2</foodcost>
+      <woodcost>5</woodcost>
+    </Item>
+
+    <Item>
+      <type>Building</type>
+      <name>Harbour</name>
+      <desc>A harbour is neccesary for transportation by boat. Needs to be built next to a source of water.\nIt can produce one food source per connected Ocean, with a maximum of five.</desc>
+
+      <food>1</food>
+
+      <woodcost>3</woodcost>
+      
+      <placeOn Type="CardDataTypes.MultiCheckData">
+        <all>false</all>
+        <checks Type="CardDataTypes.InRangeCheckData[]">
+          <Item>
+            <target>Ocean</target>
+          </Item>
+          <Item>
+            <target>Lake</target>
+          </Item>
+        </checks>
+      </placeOn>
+    </Item>
+
+    <Item>
+      <type>Building</type>
+      <name>Church</name>
+      <desc>A building that's used to pray. The village it is placed on will be able to station more units.\nMust be placed in a settlement.\n+1 room for units."</desc>
+
+      <woodcost>3</woodcost>
+
+      <units>1</units>
+    </Item>
+
+    <Item>
+      <type>Building</type>
+      <name>School</name>
+      <desc>A building dedicated to education. Must be placed in a settlement.\nAllows a village to have 1 extra building.</desc>
+
+      <ap>1</ap>
+      
+      <foodcost>2</foodcost>
+      <woodcost>2</woodcost>
+
+      <buildings>1</buildings>
+    </Item>
+
+    <Item>
+      <type>Building</type>
+      <name>Castle</name>
+      <desc>A building that protects your city when under attack.\n-1 damage for your units during a fight on its place of residence.</desc>
+
+      <woodcost>3</woodcost>
+      <metalcost>2</metalcost>
+
+      <units>1</units>
+
+      <unitBonuses Type="CardDataTypes.BonusData[]">
+        <Item>
+          <condition Type ="CardDataTypes.PlaceCheckData">
+            <target>Castle</target>
+          </condition>
+          <melee>1</melee>
+        </Item>
+      </unitBonuses>
+    </Item>
+
+    <!--Environments-->
+    <Item>
+      <type>Environmental</type>
+      <name>Fields</name>
+      <desc>Fields filled with nothing but lush, green grass.\nAlso very suitable for building.</desc>
+
+      <food>1</food>
+      <wood>1</wood>
+
+      <units>1</units>
+      <buildings>1</buildings>
+      <cardBonuses Type="CardDataTypes.BonusData[]">
+        <Item>
+          <condition Type ="CardDataTypes.PlaceCheckData">
+            <target>Farmer</target>
+          </condition>
+          <food>1</food>
+        </Item>
+      </cardBonuses>
+    </Item>
+
+    <Item>
+      <type>Environmental</type>
+      <name>Volcano</name>
+      <desc>While living near a volcano can be dangerous, it provides both fertile soil and the necessary minerals.</desc>
+
+      <food>1</food>
+      <metal>2</metal>
+
+      <units>2</units>
+      <buildings>2</buildings>
+    </Item>
+
+    <Item>
+      <type>Environmental</type>
+      <name>Mountains</name>
+      <desc>To build anything on a mountain, you first need to place a road on it. Very difficult to travel over them otherwise.</desc>
+
+      <metal>2</metal>
+      <travelcost>5</travelcost>
+      
+      <units>0</units>
+      <buildings>1</buildings>
+      <placedOnChecks Type="CardDataTypes.PlacedOnCheckData[]">
+        <Item>
+          <mustBothApply>false</mustBothApply>
+          <thisCard Type="CardDataTypes.PlaceCheckData">
+            <target>Road</target>
+          </thisCard>
+          <otherCard Type="CardDataTypes.PlaceCheckData">
+            <target>Road</target>
+          </otherCard>
+        </Item>
+      </placedOnChecks>
+      
+      <cardBonuses Type="CardDataTypes.BonusData[]">
+        <Item>
+          <condition Type ="CardDataTypes.InRangeCheckData">
+            <target>Miner</target>
+          </condition>
+          <metal>1</metal>
+        </Item>
+        <Item>
+          <condition Type ="CardDataTypes.PlaceCheckData">
+            <target>Road</target>
+          </condition>
+          <travelcost>-2</travelcost>
+        </Item>
+      </cardBonuses>
+    </Item>
+    
+    <Item>
+      <type>Environmental</type>
+      <name>Forest</name>
+      <desc>An environment with a high density of trees. A lot of sunlight is stopped by the canopy.</desc>
+
+      <wood>1</wood>
+      <travelcost>2</travelcost>
+
+      <units>2</units>
+      <buildings>1</buildings>
+
+      <cardBonuses Type="CardDataTypes.BonusData[]">
+        <Item>
+          <condition Type ="CardDataTypes.PlaceCheckData">
+            <target>Lumberjack</target>
+          </condition>
+          <wood>1</wood>
+        </Item>
+      </cardBonuses>
+    </Item>
+    
+    <Item>
+      <type>Environmental</type>
+      <name>Ocean</name>
+      <desc>Though impossible to build on, the sea can be a great food source.</desc>
+
+      <food>1</food>
+      <travelcost>-1</travelcost>
+
+      <units>0</units>
+      <buildings>0</buildings>
+    </Item>
+
+    <Item>
+      <type>Environmental</type>
+      <name>Lake</name>
+      <desc>While not as big as the ocean, a lake is a good source of food..</desc>
+
+      <food>1</food>
+
+      <units>1</units>
+      <buildings>1</buildings>
+    </Item>
+  </Asset>
+
+</XnaContent>
