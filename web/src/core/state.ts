@@ -6,7 +6,7 @@ import { forcePlace } from './placement';
 import { createRng, shuffle } from './rng';
 import { STARTING_HAND } from './rules';
 import { DEFAULT_GOALS } from './goals';
-import type { CardInstance, GameState, Goals, Player, PresetTile, Resources, Scenario, SetupState } from './types';
+import type { CardInstance, GameState, Goals, Player, PlayerId, PresetTile, Resources, Scenario, SetupState } from './types';
 import { isTileKind } from './types';
 
 export const PLAYER_COLORS = ['#c83a22', '#2794a3', '#6d9e41', '#d9a521'] as const;
@@ -27,6 +27,8 @@ export interface NewGameOptions {
   deck?: string[];
   /** Drawn first, in this order, before the shuffled `deck`. */
   deckTop?: string[];
+  /** Players held by the game (see Scenario.idle). */
+  idle?: PlayerId[];
   startingHand?: string[];
   /** Tiles already on the board. */
   tiles?: PresetTile[];
@@ -47,6 +49,9 @@ export function createGame(options: NewGameOptions = {}): GameState {
   const names = options.playerNames ?? ['Player 1', 'Player 2'];
   if (names.length < 1 || names.length > PLAYER_COLORS.length)
     throw new Error(`Supports 1-${PLAYER_COLORS.length} players`);
+  const idle = new Set(options.idle ?? []);
+  // the first player always starts, and someone has to be playing
+  if (idle.has(1)) throw new Error('Player 1 cannot be idle');
 
   const deckList = options.deck ?? expandDeck(STARTER_DECK);
   const deckTop = options.deckTop ?? [];
@@ -70,6 +75,7 @@ export function createGame(options: NewGameOptions = {}): GameState {
       deck: instances([...deck, ...[...deckTop].reverse()]),
       // The founding card is dealt into every hand and played from there like any other card.
       hand: instances([...(options.startingHand ?? STARTING_HAND), ...(setup ? [setup.card] : [])]),
+      ...(idle.has(i + 1) ? { idle: true } : {}),
     };
   });
 
@@ -122,6 +128,7 @@ export function createScenarioGame(scenario: Scenario, options: { seed?: number 
     ...(scenario.startingResources ? { startingResources: scenario.startingResources } : {}),
     ...(scenario.deck ? { deck: expandDeck(scenario.deck) } : {}),
     ...(scenario.deckTop ? { deckTop: scenario.deckTop } : {}),
+    ...(scenario.idle ? { idle: scenario.idle } : {}),
     ...(scenario.startingHand ? { startingHand: scenario.startingHand } : {}),
     ...(scenario.tiles ? { tiles: scenario.tiles } : {}),
     goals: scenario.goals ?? DEFAULT_GOALS,

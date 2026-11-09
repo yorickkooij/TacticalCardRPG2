@@ -86,7 +86,7 @@ export function cardTooltipHtml(def: CardDef): string {
     def.kind === 'unit'
       ? `<div class="label">Recruit in a settlement${
           def.recruitOn?.length ? ` or on ${def.recruitOn.map((id) => escape(getCard(id).name)).join(', ')}` : ''
-        }</div>${def.hitsAll ? '<div class="label">Hits every defending unit at once</div>' : ''}`
+        }</div>${def.hitsAll ? '<div class="label">Hits every defending unit at once</div>' : ''}${def.regenerates ? '<div class="label">Fully heals at the end of every turn</div>' : ''}`
       : '';
 
   return `

@@ -175,10 +175,11 @@ export const CARDS: CardDef[] = [
     id: 'Vampire',
     kind: 'unit',
     name: 'Vampire',
-    desc: 'Strikes from the shadows with terrible strength.',
+    desc: 'Strikes from the shadows with terrible strength. Its wounds close at the end of every turn.',
     sprite: 'Vampire',
     cost: { food: 2, metal: 2 },
     combat: { type: 'stealth', attack: 6, defense: 5 },
+    regenerates: true,
   },
 
   // ---------------------------------------------------------------- Settlements

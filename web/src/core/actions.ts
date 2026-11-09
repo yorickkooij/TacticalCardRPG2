@@ -314,6 +314,7 @@ export function apply(state: GameState, action: Action): ApplyResult {
 
 /** Pass the turn on, then run the new player's harvest (mutates `state`). */
 export function startNextTurn(state: GameState, events: GameEvent[]): void {
+  regenerate(state, events);
   // AP doesn't carry over: whatever is left at the end of a turn is lost.
   const ending = findPlayer(state, state.turn.player)!;
   if (ending.resources.ap !== 0) {
@@ -330,8 +331,22 @@ export function startNextTurn(state: GameState, events: GameEvent[]): void {
       if (!checkRoundStart(state, round, events)) return;
     }
     const next = state.players[index]!;
-    if (!next.lost && beginTurn(state, next.id, round, events)) return;
+    // an idle player's turn is just its harvest and healing; play moves straight on
+    if (!next.lost && beginTurn(state, next.id, round, events) && !next.idle) return;
+    // everyone left is idle (the human is out): nobody can move again
+    if (state.players.every((p) => p.lost || p.idle)) return;
   }
+}
+
+/** End of a turn: units that regenerate (Vampire) lose all their damage. */
+function regenerate(state: GameState, events: GameEvent[]): void {
+  for (let y = 0; y < state.height; y++)
+    for (let x = 0; x < state.width; x++)
+      for (const u of state.board[y]?.[x]?.units ?? []) {
+        if (!u.damage || !getCard(u.card).regenerates) continue;
+        events.push({ type: 'healed', pos: { x, y }, units: u.damage, fortification: 0 });
+        u.damage = 0;
+      }
 }
 
 /** Damage is permanent: each of `player`'s tiles heals its units and fortification by its regen. */

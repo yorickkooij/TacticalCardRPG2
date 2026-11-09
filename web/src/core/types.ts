@@ -110,6 +110,8 @@ export interface CardDef {
   combat?: CombatStats;
   /** Units only: an attack hits every defending unit; only the chosen target strikes back. */
   hitsAll?: boolean;
+  /** Units only: all its damage heals at the end of every turn (anyone's), so it must die in one. */
+  regenerates?: boolean;
   /** Units only: movement points per turn (default DEFAULT_MOVEMENT). */
   movement?: number;
   /**
@@ -156,6 +158,8 @@ export interface Player {
   hand: CardInstance[];
   /** Out of the game (a lose condition hit them); their turns are skipped. */
   lost?: boolean;
+  /** Held by the game, not a person: their turn heals and harvests, then passes straight on. */
+  idle?: boolean;
 }
 
 /**
@@ -356,6 +360,12 @@ export interface Scenario {
   startingResources?: Resources;
   /** Card id → copies. Every player gets the same deck, shuffled separately. */
   deck?: Record<string, number>;
+  /**
+   * Players held by the game: their units only defend and their turns pass on their own.
+   * Scope the human's lose conditions to them (`players: [1]`), or an idle player with no
+   * deck loses on `deckEmpty` at once.
+   */
+  idle?: PlayerId[];
   /**
    * Cards drawn first, in this order, before the shuffled `deck` (and on top of it). The
    * opening draw takes the first few. Lets a scenario introduce cards turn by turn.

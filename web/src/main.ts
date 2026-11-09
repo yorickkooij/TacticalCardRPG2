@@ -489,6 +489,8 @@ const FIGHT_ACTIONS = new Set<Action['type']>(['attack', 'strike', 'endBattle', 
 
 /** Pass-the-device cover: hides the hand until the next player taps Start. */
 async function passDevice(title: string, detail: string, color: string, shown?: GameState) {
+  // one person at the device (solo, or against idle players): nothing to hide
+  if (ui.game.players.filter((p) => !p.idle && !p.lost).length <= 1) return;
   ui.handHidden = true;
   renderAll(shown);
   el.passTitle.textContent = title;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_AP, HAND_LIMIT, OPENING_DRAW, STARTING_RESOURCES, apply, createGame, hasPlaysLeft, validate } from '../src/core';
+import { BASE_AP, HAND_LIMIT, OPENING_DRAW, STARTING_RESOURCES, apply, createGame, getTile, hasPlaysLeft, validate } from '../src/core';
 import type { Action, GameEvent, GameState } from '../src/core';
 import { STARTER_DECK, expandDeck } from '../src/data/decks';
 import { P1, P2, TEST_PURSE, game, put, withHand, handUid, names } from './helpers';
@@ -245,5 +245,40 @@ describe('anything left to do in the placement phase', () => {
     expect(hasPlaysLeft(s, P1)).toBe(false);
     withHand(s, P1, ['Fields']);
     expect(hasPlaysLeft(s, P1)).toBe(true);
+  });
+});
+
+describe('idle players', () => {
+  it('an idle player heals and harvests, then the turn passes straight back', () => {
+    const s = createGame({ seed: 1, idle: [2], startingHand: [], deck: ['Fields'] });
+    put(s, P1, { x: 0, y: 0 }, 'Village');
+    put(s, P2, { x: 3, y: 3 }, 'Village', 'Knight');
+    getTile(s, { x: 3, y: 3 })!.units[0]!.damage = 3;
+    let next = apply(s, { type: 'endPhase', player: P1 }).state;
+    const { state, events } = apply(next, { type: 'endPhase', player: P1 });
+    next = state;
+    expect(next.turn).toMatchObject({ player: P1, round: 2, phase: 'place' });
+    expect(next.players[1]!.idle).toBe(true);
+    expect(getTile(next, { x: 3, y: 3 })!.units[0]!.damage).toBe(1); // Village heals 2
+    expect(events.filter((e) => e.type === 'turnStarted').map((e) => e.player)).toEqual([P2, P1]);
+  });
+
+  it('player 1 cannot be idle', () => {
+    expect(() => createGame({ idle: [1] })).toThrow();
+  });
+});
+
+describe('regenerating units', () => {
+  it('a Vampire loses all its damage at the end of any turn; others keep theirs', () => {
+    const s = createGame({ seed: 1, startingHand: [], deck: ['Fields'] });
+    put(s, P1, { x: 0, y: 0 }, 'Fields');
+    put(s, P2, { x: 3, y: 3 }, 'Fields', 'Vampire');
+    put(s, P2, { x: 3, y: 2 }, 'Forest', 'Knight');
+    getTile(s, { x: 3, y: 3 })!.units[0]!.damage = 4;
+    getTile(s, { x: 3, y: 2 })!.units[0]!.damage = 4;
+    const next = run(s, { type: 'endPhase', player: P1 }, { type: 'endPhase', player: P1 });
+    expect(next.turn.player).toBe(P2);
+    expect(getTile(next, { x: 3, y: 3 })!.units[0]!.damage).toBe(0);
+    expect(getTile(next, { x: 3, y: 2 })!.units[0]!.damage).toBe(4); // Forest has no regen
   });
 });
