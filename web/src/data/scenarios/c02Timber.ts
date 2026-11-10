@@ -10,6 +10,9 @@ export const c02Timber: Scenario = {
   id: 'c02-timber',
   name: 'Timber',
   description: 'Winter is coming. Clear Forest, send in Lumberjacks, and harvest 6 wood in one turn.',
+  story:
+    'The first harvest is in, and for a few weeks the valley smells of bread. Then the nights turn cold. The old houses have holes in their roofs, and the settlers have nothing to burn but straw.\n\n' +
+    'North of the Village a dark forest has crept right up to the fields. Clear it, send in Lumberjacks, and stack the woodpiles high before the first snow.',
   width: 4,
   height: 3,
   playerNames: ['You'],
@@ -22,9 +25,10 @@ export const c02Timber: Scenario = {
     { pos: { x: 1, y: 1 }, card: 'Village', owner: 1 },
     { pos: { x: 0, y: 1 }, card: 'Fields', owner: 1, contents: ['Farmer'] },
   ],
+  noMovePhase: true,
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'production', resource: 'wood', amount: 6 }],
-    lose: [{ type: 'turnLimit', rounds: 8 }],
+    lose: [{ type: 'turnLimit', days: 8 }],
   },
 };

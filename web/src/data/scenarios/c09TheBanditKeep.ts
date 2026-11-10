@@ -20,6 +20,9 @@ export const c09TheBanditKeep: Scenario = {
   id: 'c09-the-bandit-keep',
   name: 'The Bandit Keep',
   description: "Take the bandit chief's walled keep and hold it for 2 turns. Walls don't fall in a day: attack from several sides.",
+  story:
+    'With his camps gone, the bandit chief has shut himself up in the old border keep. Its walls were built to stop armies, and his best fighters stand behind them: Knight, Archer and Assassin side by side.\n\n' +
+    "No keep falls in a day. Every blow you land stays landed, but the chief's men patch the walls and bind their wounds every night. Close in from several sides, strike hard, and keep striking until the gate is yours. Then hold it, so the whole valley sees that the chief has fallen.",
   width: 6,
   height: 5,
   playerNames: ['You', 'Bandits'],
@@ -40,6 +43,6 @@ export const c09TheBanditKeep: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'holdTile', pos: { x: 5, y: 2 }, turns: 2, players: [1] }, { type: 'eliminate', players: [1] }],
-    lose: [{ type: 'turnLimit', rounds: 18, players: [1] }],
+    lose: [{ type: 'turnLimit', days: 36, players: [1] }],
   },
 };

@@ -11,7 +11,11 @@ import type { Scenario } from '../../core/types';
 export const c17TheFoolsErrand: Scenario = {
   id: 'c17-the-fools-errand',
   name: "The Fool's Errand",
-  description: 'Jesters work hardest for an audience of royals. Harvest 10 AP in one turn to fund the war.',
+  description: 'Jesters work hardest for an audience of royals. Harvest 10 time in one day to fund the war.',
+  story:
+    "An army runs on orders, and orders need messengers, clerks and cooks, all of whom want paying. The treasury is empty and the King's temper is short.\n\n" +
+    'A travelling fool offers a remedy. A cheerful court, he says, is a busy court: put jesters beside the King and Queen, and the whole capital works twice as hard. It sounds like nonsense. But the King laughed for the first time in a year, and suddenly everyone wants to be useful.\n\n' +
+    'Fill the war chest. The usurper will not wait forever.',
   width: 5,
   height: 4,
   playerNames: ['You'],
@@ -28,6 +32,6 @@ export const c17TheFoolsErrand: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'production', resource: 'ap', amount: 10 }],
-    lose: [{ type: 'turnLimit', rounds: 10 }],
+    lose: [{ type: 'turnLimit', days: 10 }],
   },
 };

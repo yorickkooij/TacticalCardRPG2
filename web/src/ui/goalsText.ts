@@ -40,7 +40,7 @@ export function describeLose(c: LoseCondition): string {
     case 'deckEmpty':
       return 'Your deck is empty when your turn starts';
     case 'turnLimit':
-      return `Round ${c.rounds} ends`;
+      return `Day ${c.days} ends`;
     case 'unitDefeated':
       return `Your ${cardName(c.card)} is defeated`;
   }
@@ -66,7 +66,7 @@ function loseStatus(state: GameState, player: PlayerId, c: LoseCondition): strin
     case 'deckEmpty':
       return `${p.deck.length} left`;
     case 'turnLimit':
-      return `now round ${state.turn.round}`;
+      return `now day ${state.turn.day}`;
     case 'unitDefeated':
       return '';
   }
@@ -103,7 +103,7 @@ export function lossText(state: GameState, player: PlayerId, reason: LossReason)
     case 'deckEmpty':
       return `${name} ran out of cards.`;
     case 'turnLimit':
-      return `${name} ran out of time (round ${c.rounds} is over).`;
+      return `${name} ran out of time (day ${c.days} is over).`;
     case 'unitDefeated':
       return `${possessive(name)} ${cardName(c.card)} was defeated.`;
   }

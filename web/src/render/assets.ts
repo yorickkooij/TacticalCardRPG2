@@ -9,9 +9,9 @@ export const FRAMES: Record<CardKind, string> = {
   building: 'card_building',
 };
 
-export const cardAsset = (name: string) => `/assets/cards/${name}.png`;
-export const boardAsset = (name: string) => `/assets/board/${name}.png`;
-export const iconAsset = (name: string) => `/assets/icons/${name}.png`;
+export const cardAsset = (name: string) => `assets/cards/${name}.png`;
+export const boardAsset = (name: string) => `assets/board/${name}.png`;
+export const iconAsset = (name: string) => `assets/icons/${name}.png`;
 
 export const RESOURCE_ICON: Record<Resource, string> = {
   food: 'icon_food',

@@ -16,6 +16,9 @@ export const c06StrangersOnTheRoad: Scenario = {
   id: 'c06-strangers-on-the-road',
   name: 'Strangers on the Road',
   description: 'Bandits hold the farms at the end of the valley. Build a way there, march a Knight over and drive them out.',
+  story:
+    'The first traders to come up the valley road arrive with empty carts and bloody noses. Bandits, they say: deserters and outlaws who took the two farms at the end of the valley and charge a toll in silver and teeth.\n\n' +
+    "The settlers are no soldiers. But the Queen's writ lets you raise men-at-arms, and one Knight in good armour is worth a dozen frightened farmers. Build a way to the farms and show the bandits that the valley has a law again.",
   width: 5,
   height: 3,
   playerNames: ['You', 'Bandits'],
@@ -34,6 +37,6 @@ export const c06StrangersOnTheRoad: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'eliminate', players: [1] }],
-    lose: [{ type: 'turnLimit', rounds: 12, players: [1] }],
+    lose: [{ type: 'turnLimit', days: 24, players: [1] }],
   },
 };

@@ -9,7 +9,11 @@ import type { Scenario } from '../../core/types';
 export const c05MarketDay: Scenario = {
   id: 'c05-market-day',
   name: 'Market Day',
-  description: 'Bring the village to life with an Inn, a Town Square and Townsfolk. Harvest 8 AP in one turn before your deck runs dry.',
+  description: 'Bring the village to life with an Inn, a Town Square and Townsfolk. Harvest 8 time in one day before your deck runs dry.',
+  story:
+    "A year on, the valley feeds itself. Smoke rises from the chimneys, children chase geese along the river, and the Queen's tax collector has sent you a letter that is almost friendly.\n\n" +
+    'But a village that only farms stays small. Travellers need an Inn, traders need a Town Square, and both need busy Townsfolk. Today is the first market day in a generation. Make it one the valley talks about.\n\n' +
+    'Your stores are limited, so spend them well. When the cart is empty, the day is over.',
   width: 5,
   height: 4,
   playerNames: ['You'],
@@ -21,9 +25,10 @@ export const c05MarketDay: Scenario = {
     { pos: { x: 1, y: 1 }, card: 'Fields', owner: 1, contents: ['Farmer'] },
     { pos: { x: 3, y: 1 }, card: 'Forest', owner: 1, contents: ['Lumberjack'] },
   ],
+  noMovePhase: true,
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'production', resource: 'ap', amount: 8 }],
-    lose: [{ type: 'deckEmpty' }, { type: 'turnLimit', rounds: 12 }],
+    lose: [{ type: 'deckEmpty' }, { type: 'turnLimit', days: 12 }],
   },
 };

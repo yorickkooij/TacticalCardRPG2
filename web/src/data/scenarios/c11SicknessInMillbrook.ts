@@ -17,6 +17,10 @@ export const c11SicknessInMillbrook: Scenario = {
   id: 'c11-sickness-in-millbrook',
   name: 'Sickness in Millbrook',
   description: 'The afflicted of Millbrook attack anyone who comes near. Your soldiers are few: let the Plague Doctor and a Church patch them up between fights.',
+  story:
+    'With the roads open, a rider comes down from Millbrook, the next village up the valley. He does not get far. He falls from his saddle with grey blotches on his skin, and he dies before he can say more than one word: plague.\n\n' +
+    'At Millbrook the afflicted are waiting, hollow-eyed and feverish, and they attack anyone who comes near. Your garrison is small and no fresh recruits are coming.\n\n' +
+    'A Plague Doctor rides with you, and swears that a Church and good care will keep your soldiers on their feet. Keep them alive. Every soldier you lose is hard to replace.',
   width: 6,
   height: 3,
   playerNames: ['You', 'The Afflicted'],
@@ -37,6 +41,6 @@ export const c11SicknessInMillbrook: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'eliminate', players: [1] }],
-    lose: [{ type: 'turnLimit', rounds: 16, players: [1] }],
+    lose: [{ type: 'turnLimit', days: 32, players: [1] }],
   },
 };

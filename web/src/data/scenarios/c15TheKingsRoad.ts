@@ -21,6 +21,10 @@ export const c15TheKingsRoad: Scenario = {
   id: 'c15-the-kings-road',
   name: "The King's Road",
   description: "The King is free, but a usurper's outposts stand between him and the capital. Break through and bring him home alive.",
+  story:
+    'The Count is dust and the curse is broken. In the castle dungeon you find the King, thin but alive. Beside him stands one of the werewolves, a man again, who swears to guard the King for the rest of his days.\n\n' +
+    'But while the King sat in chains, someone else took his crown. A usurper has drawn a line of outposts across the valley, between the King and his capital.\n\n' +
+    'Bring the King home. He fights like a lion and every soldier beside him fights harder, but if he falls, everything you fought for falls with him.',
   width: 7,
   height: 5,
   playerNames: ['You', 'The Usurper'],
@@ -49,7 +53,7 @@ export const c15TheKingsRoad: Scenario = {
     win: [{ type: 'units', count: 1, card: 'King', at: { x: 0, y: 2 }, players: [1] }],
     lose: [
       { type: 'unitDefeated', card: 'King', players: [1] },
-      { type: 'turnLimit', rounds: 16, players: [1] },
+      { type: 'turnLimit', days: 32, players: [1] },
     ],
   },
 };

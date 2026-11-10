@@ -117,16 +117,17 @@ describe('lose conditions', () => {
     expect(types(r.events)).not.toContain('turnStarted');
   });
 
-  it('turnLimit: when the last round is over, everyone left loses', () => {
-    let s = withGoals({ lose: [{ type: 'turnLimit', rounds: 2 }] }, createGame({ seed: 1, playerNames: ['Solo'] }));
-    s = run(s, end(P1), end(P1)); // round 2 starts
+  it('turnLimit: when the last day is over, everyone left loses', () => {
+    let s = withGoals({ lose: [{ type: 'turnLimit', days: 2 }] }, createGame({ seed: 1, playerNames: ['Solo'] }));
+    s = run(s, end(P1), end(P1)); // day 2 starts
     expect(s.outcome).toBeNull();
     s = run(s, end(P1), end(P1));
     expect(s.outcome).toEqual({ winner: null, reason: { type: 'allLost' } });
   });
 
-  it('turnLimit with two players is a draw', () => {
-    let s = withGoals({ lose: [{ type: 'turnLimit', rounds: 1 }] });
+  it('turnLimit with two players is a draw; each turn is a day', () => {
+    let s = withGoals({ lose: [{ type: 'turnLimit', days: 2 }] });
+    expect(s.turn.day).toBe(1);
     s = round(s);
     expect(s.outcome).toEqual({ winner: null, reason: { type: 'allLost' } });
   });
@@ -170,7 +171,7 @@ describe('lose conditions', () => {
 
 describe('after the game', () => {
   it('no more actions', () => {
-    let s = withGoals({ lose: [{ type: 'turnLimit', rounds: 1 }] });
+    let s = withGoals({ lose: [{ type: 'turnLimit', days: 2 }] });
     s = round(s);
     expect(validate(s, { type: 'endPhase', player: s.turn.player })).toEqual({ ok: false, reason: 'gameOver' });
   });

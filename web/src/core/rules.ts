@@ -38,3 +38,11 @@ export const OPENING_DRAW = 3;
 
 /** Every player starts with these cards in hand (XNA: one Village). */
 export const STARTING_HAND = ['Village'];
+
+/**
+ * Day and night take turns every round, so each player alternates between a day turn and
+ * a night turn (with 1 player: every other day is night). Day 1 is daytime.
+ * shortcut: assumes every player still takes a turn; once one is out the light drifts off
+ * the round boundaries. Fine while it is only shown; store it per round if night gets rules.
+ */
+export const isNight = (day: number, players: number): boolean => Math.floor((day - 1) / players) % 2 === 1;

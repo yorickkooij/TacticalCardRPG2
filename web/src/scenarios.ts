@@ -22,5 +22,5 @@ list.innerHTML =
 
 list.addEventListener('click', (e) => {
   const id = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]')?.dataset.id;
-  if (id) location.assign(`/game.html?scenario=${encodeURIComponent(id)}`);
+  if (id) location.assign(`game.html?scenario=${encodeURIComponent(id)}`);
 });

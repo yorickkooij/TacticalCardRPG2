@@ -17,6 +17,10 @@ export const c12TheWitchOfTheFen: Scenario = {
   id: 'c12-the-witch-of-the-fen',
   name: 'The Witch of the Fen',
   description: 'A witch from the marsh joins you. Her curse strikes every defender at once: perfect against crowds of cursed villagers.',
+  story:
+    'The Plague Doctor has seen many plagues, and this is not one of them. No fever takes a village in a single night, and no sickness makes a mother forget her own children.\n\n' +
+    'The answer comes out of the fen: a woman the villagers drove away years ago and called a witch. She says it is a curse, and she has her own reasons for wanting it broken. Her magic strikes a whole crowd at once, and the marsh hamlets are crowded with the cursed.\n\n' +
+    'The fen itself belongs to no one. Walk in and take it.',
   width: 6,
   height: 4,
   playerNames: ['You', 'The Afflicted'],
@@ -41,6 +45,6 @@ export const c12TheWitchOfTheFen: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'eliminate', players: [1] }],
-    lose: [{ type: 'turnLimit', rounds: 14, players: [1] }],
+    lose: [{ type: 'turnLimit', days: 28, players: [1] }],
   },
 };

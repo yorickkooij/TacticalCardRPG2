@@ -14,6 +14,9 @@ export const c16ACourtInExile: Scenario = {
   id: 'c16-a-court-in-exile',
   name: 'A Court in Exile',
   description: 'Rebuild the court: raise the capital to a City and gather 5 of your people inside it, the Queen among them.',
+  story:
+    'The King is home, but home is little more than a village. The usurper holds the old city with its towers and halls, and the lords of the realm will not kneel to a king who sleeps under thatch.\n\n' +
+    'The Queen has come north to join her husband, and she means to change that. Raise the capital into a City, gather a court inside its walls, and show the realm that the true crown has returned.',
   width: 5,
   height: 4,
   playerNames: ['You'],
@@ -30,6 +33,6 @@ export const c16ACourtInExile: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'units', count: 5, onTile: 'City' }],
-    lose: [{ type: 'turnLimit', rounds: 12 }],
+    lose: [{ type: 'turnLimit', days: 12 }],
   },
 };

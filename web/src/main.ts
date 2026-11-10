@@ -27,7 +27,6 @@ const el = {
   players: $('players'),
   hand: $('hand'),
   handBar: $('hand-bar'),
-  handTitle: $('hand-title'),
   selection: $('selection'),
   selectionTitle: $('selection-title'),
   selectionBody: $('selection-body'),
@@ -48,6 +47,9 @@ const el = {
   story: $('story'),
   storyTitle: $('story-title'),
   storyText: $('story-text'),
+  zoomIn: $<HTMLButtonElement>('zoom-in'),
+  zoomOut: $<HTMLButtonElement>('zoom-out'),
+  calendarEnd: $<HTMLButtonElement>('calendar-end'),
   storyStart: $<HTMLButtonElement>('story-start'),
   turn: {
     title: $('turn-title'),
@@ -60,6 +62,7 @@ const el = {
     endPhase: $<HTMLButtonElement>('end-phase'),
     harvestPreview: $('harvest-preview'),
     goals: $('goals'),
+    calendar: $('calendar'),
   },
 };
 const DEFAULT_STATUS = el.status.textContent ?? '';
@@ -135,7 +138,7 @@ function newGame() {
   if (ui.game.turn.phase === 'setup') {
     log(`Setup: ${active().name} founds a settlement first.`);
     foundingPrompt();
-  } else log(`Round 1: ${possessive(active().name)} turn.`, 'turn');
+  } else log(`Day 1: ${possessive(active().name)} turn.`, 'turn');
 }
 
 // ------------------------------------------------------------------ rendering
@@ -211,19 +214,17 @@ function renderAll(shownResources?: GameState) {
     move: movePlan(),
   });
   renderPlayers(el.players, ui.game, shownResources);
+  fitCornerTools();
   // the computer's hand is never shown
   const hidden = ui.handHidden || !!active().ai;
   renderTurnPanel(el.turn, ui.game, ui.busy || hidden);
+  el.calendarEnd.textContent = el.turn.endPhase.textContent;
+  el.calendarEnd.disabled = el.turn.endPhase.disabled;
   const placing = ui.game.turn.phase === 'place' && !hidden;
   const founding = ui.game.turn.phase === 'setup';
   // Outside placement the hand and deck windows are dimmed (XNA hid them).
   // During the founding round they stay bright (the deck greyed out) to show what's coming.
   el.handBar.classList.toggle('lowered', !placing && !founding);
-  el.handTitle.textContent = founding
-    ? `${active().name} founds a settlement`
-    : placing
-      ? `${possessive(active().name)} hand (${active().hand.length})`
-      : `Hand (${active().hand.length}) · cards are played in the placement phase`;
   // After playing a card the next one slides under the pointer, so keep the index if it still exists.
   if (hoverHandIndex !== null && (hoverHandIndex >= active().hand.length || !placing)) hoverHandIndex = null;
   renderHand(
@@ -329,7 +330,7 @@ function logEvents(events: GameEvent[]) {
         break;
       }
       case 'turnStarted':
-        log(`Round ${e.round}: ${possessive(playerName(e.player))} turn.`, 'turn');
+        log(`Day ${e.day}: ${possessive(playerName(e.player))} turn.`, 'turn');
         break;
       case 'foundingTurn':
         log(`Setup: ${playerName(e.player)} founds a settlement.`);
@@ -339,7 +340,7 @@ function logEvents(events: GameEvent[]) {
         if (e.ap > 0) harvested.ap = (harvested.ap ?? 0) + e.ap;
         break;
       case 'apExpired':
-        log(`${playerName(e.player)} ended the turn with ${e.amount} unused AP (lost).`);
+        log(`${playerName(e.player)} ended the turn with ${e.amount} unused time (lost).`);
         break;
       case 'harvested':
         harvested[e.resource] = (harvested[e.resource] ?? 0) + e.amount;
@@ -347,7 +348,7 @@ function logEvents(events: GameEvent[]) {
     }
   }
   if (harvestPlayer !== null) {
-    const parts = Object.entries(harvested).map(([r, n]) => `+${n} ${r === 'ap' ? 'AP' : r}`);
+    const parts = Object.entries(harvested).map(([r, n]) => `+${n} ${r === 'ap' ? 'time' : r}`);
     log(`${playerName(harvestPlayer)} harvested: ${parts.length ? parts.join(', ') : 'nothing'}.`);
   }
 }
@@ -506,7 +507,7 @@ async function startTurnSequence(before: GameState, events: GameEvent[]) {
   const p = active();
   ui.busy = true;
   ui.selectedPos = null;
-  await passDevice(`${possessive(p.name)} turn`, `Round ${ui.game.turn.round}`, p.color, before);
+  await passDevice(`${possessive(p.name)} turn`, `Day ${ui.game.turn.day}`, p.color, before);
 
   renderAll(before); // resources still show pre-harvest values
   await banner(`${possessive(p.name)} turn`, p.color);
@@ -714,28 +715,94 @@ function applyPixelScale() {
   return dpr;
 }
 
-function fitBoard() {
+/** Map zoom, 1–3 × the UI's art scale. Until the player picks one it fits the screen. */
+let zoom = 1;
+let zoomPicked = false;
+const MAX_ZOOM = 3;
+/** How far the map is dragged inside the frame, in CSS px (≤ 0: the map never leaves a gap). */
+const pan = { x: 0, y: 0 };
+
+/** The corner buttons (settings, zoom) are exactly as tall as the active player tab. */
+function fitCornerTools() {
+  const tab = el.players.querySelector<HTMLElement>('.tab.active') ?? el.players.querySelector<HTMLElement>('.tab');
+  if (tab) document.documentElement.style.setProperty('--tools-h', `${tab.offsetHeight}px`);
+}
+
+function fitBoard(level?: number) {
   const dpr = applyPixelScale();
+  fitCornerTools(); // the tabs scale with --art too
+  if (!el.board.clientWidth) return; // hidden (phones, info open): fit again when it's back
+  const z = Math.max(1, Math.round(dpr)); // device pixels per art pixel at 1×
   const frame = $('board-frame');
+  // the map point in the middle of the view stays there when the zoom changes
+  const oldW = parseFloat(app.canvas.style.width);
+  const oldH = parseFloat(app.canvas.style.height);
+  const midX = oldW ? (frame.clientWidth / 2 - pan.x) / oldW : 0.5;
+  const midY = oldH ? (frame.clientHeight / 2 - pan.y) / oldH : 0.5;
+  frame.style.width = frame.style.height = ''; // measure the borders without the old size
   const frameCss = frame.offsetWidth - frame.clientWidth; // both borders (none on phones)
   const { width, height } = board.nativeSize;
   // The board panel is a grid cell between the player tabs and the hand bar; fit the board inside it.
   const stacked = window.matchMedia('(max-width: 760px) and (min-height: 501px)').matches; // same breakpoint as hud.css
+  const pad = getComputedStyle(el.board);
   const availW = el.board.clientWidth - frameCss;
-  const availH = stacked ? Infinity : el.board.clientHeight - frameCss - 12;
-  // Device pixels per art pixel: always a whole number, never below 1 (the board panel scrolls instead).
-  // Phones: never above 1× art (like the hand cards), so small boards don't fill the screen.
-  const fit = Math.min(
-    (availW * dpr) / width,
-    (Math.max(availH, 200) * dpr) / height,
-    stacked ? Math.max(1, Math.round(dpr)) : Infinity,
-  );
-  const scale = Math.max(1, Math.floor(fit));
+  const availH = Math.max(1, el.board.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) - frameCss);
+  // Unpicked: the biggest whole zoom that shows the whole map (phones: 1×, like the hand cards).
+  const fit = Math.floor(Math.min((availW * dpr) / width, (availH * dpr) / height) / z);
+  if (level !== undefined) zoomPicked = true;
+  const next = level ?? (zoomPicked ? zoom : Math.min(Math.max(1, fit), stacked ? 1 : MAX_ZOOM));
+
+  const scale = next * z;
   // The canvas backing store is in device pixels; its CSS size maps it 1:1 onto the screen.
+  const cssW = (width * scale) / dpr;
+  const cssH = (height * scale) / dpr;
   app.renderer.resize(width * scale, height * scale);
-  app.canvas.style.width = `${(width * scale) / dpr}px`;
-  app.canvas.style.height = `${(height * scale) / dpr}px`;
+  app.canvas.style.width = `${cssW}px`;
+  app.canvas.style.height = `${cssH}px`;
   board.setScale(scale);
+  // The frame is the viewport: the whole map, or as much as fits.
+  const viewW = Math.min(cssW, availW);
+  const viewH = Math.min(cssH, availH);
+  frame.style.width = `${viewW + frameCss}px`;
+  frame.style.height = `${viewH + frameCss}px`;
+  frame.classList.toggle('pannable', cssW > viewW || cssH > viewH);
+  setPan(viewW / 2 - midX * cssW, viewH / 2 - midY * cssH);
+
+  zoom = next;
+  // zooming out is pointless once the whole map is in view
+  el.zoomOut.disabled = next <= 1 || (cssW <= viewW && cssH <= viewH);
+  el.zoomIn.disabled = next >= MAX_ZOOM;
+}
+
+/** Move the map inside the frame, clamped so its edges never come into view (whole device pixels). */
+function setPan(x: number, y: number) {
+  const frame = $('board-frame');
+  const dpr = window.devicePixelRatio || 1;
+  const clamp = (v: number, view: number, size: number) => Math.round(Math.min(0, Math.max(view - size, v)) * dpr) / dpr;
+  pan.x = clamp(x, frame.clientWidth, parseFloat(app.canvas.style.width));
+  pan.y = clamp(y, frame.clientHeight, parseFloat(app.canvas.style.height));
+  app.canvas.style.transform = `translate(${pan.x}px, ${pan.y}px)`;
+}
+
+/** Drag the map with the left button (or a finger). A drag isn't a click on the tile under it. */
+let mapDrag: { x: number; y: number; panX: number; panY: number } | null = null;
+let mapDragged = false;
+function initMapDrag() {
+  app.canvas.addEventListener('pointerdown', (e) => {
+    mapDragged = false;
+    if (e.button === 0 && $('board-frame').classList.contains('pannable'))
+      mapDrag = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!mapDrag) return;
+    const dx = e.clientX - mapDrag.x;
+    const dy = e.clientY - mapDrag.y;
+    if (!mapDragged && Math.hypot(dx, dy) < 6) return; // still a click
+    mapDragged = true;
+    setPan(mapDrag.panX + dx, mapDrag.panY + dy);
+  });
+  window.addEventListener('pointerup', () => (mapDrag = null));
+  window.addEventListener('pointercancel', () => (mapDrag = null));
 }
 
 // ------------------------------------------------------------------ boot
@@ -745,13 +812,16 @@ async function main() {
   await loadTextures();
 
   app = new Application();
-  await app.init({ background: '#23323f', antialias: false, roundPixels: true, width: 576, height: 432 });
+  await app.init({ background: '#1e1610', antialias: false, roundPixels: true, width: 576, height: 432 });
   $('board-frame').prepend(app.canvas);
   app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  initMapDrag();
+  // the board area changes size with the window, the info column, the move panel…: refit
+  new ResizeObserver(() => fitBoard()).observe(el.board);
 
   board = new BoardView(app, {
     onHover: boardHover,
-    onClick: (p) => void boardClick(p),
+    onClick: (p) => void (mapDragged || boardClick(p)),
     onRightClick: cancelSelection,
   });
 
@@ -788,10 +858,17 @@ async function main() {
   el.turn.deck.addEventListener('click', () => void dispatch({ type: 'draw', player: active().id }));
   el.turn.shuffle.addEventListener('click', () => void dispatch({ type: 'shuffle', player: active().id }));
   el.turn.endPhase.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
+  el.calendarEnd.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
+  el.zoomIn.addEventListener('click', () => fitBoard(Math.min(MAX_ZOOM, zoom + 1)));
+  el.zoomOut.addEventListener('click', () => fitBoard(Math.max(1, zoom - 1)));
   const infoToggle = $<HTMLButtonElement>('toggle-info');
-  infoToggle.addEventListener('click', () =>
-    infoToggle.setAttribute('aria-pressed', String(document.body.classList.toggle('show-info'))),
-  );
+  const showInfo = (show: boolean) => {
+    document.body.classList.toggle('show-info', show);
+    infoToggle.setAttribute('aria-pressed', String(show));
+    fitBoard(); // phones hide the game while the info is open
+  };
+  infoToggle.addEventListener('click', () => showInfo(!document.body.classList.contains('show-info')));
+  $('close-info').addEventListener('click', () => showInfo(false));
   el.toastAction.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
   el.gameoverScenarios.addEventListener('click', () => location.assign('/'));
   el.gameoverView.addEventListener('click', () => (el.gameover.hidden = true));

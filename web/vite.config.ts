@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
+  base: './', // relative URLs so the build works from any sub-path
   build: {
     rollupOptions: {
       input: {

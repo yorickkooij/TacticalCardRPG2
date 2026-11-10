@@ -4,7 +4,7 @@ import type { Scenario } from '../../core/types';
  * Campaign 18 (finale). Two full armies on a 9×7 field: your court in the west, the
  * usurper's in the east. Every card in the game is in play.
  * Win: the usurper's King dies (his `unitDefeated: King`) or every usurper tile is taken.
- * Lose: your King dies, your deck runs out, or round 24 ends.
+ * Lose: your King dies, your deck runs out, or day 48 ends.
  *
  * The usurper is played by the greedy computer (`ai`), so his army fights back and marches on you.
  *
@@ -26,6 +26,10 @@ export const c18TheLastBattle: Scenario = {
   id: 'c18-the-last-battle',
   name: 'The Last Battle',
   description: "The finale. Your court against the usurper's army. Strike down his King and keep yours alive.",
+  story:
+    "The usurper is done waiting. His army marches out of the old city: knights, archers, assassins and, under a dark banner, another of the Count's kind. He has a king of his own now, with a queen and a crown he forged himself.\n\n" +
+    'Your court marches to meet him: the King and Queen, the Witch of the Fen, the wolves of the forest and, against all good sense, a vampire who has decided that a living king is better for business than a dead one.\n\n' +
+    'Everything you built in this valley comes down to this field. Strike down the false king, and keep the true one alive.',
   width: 9,
   height: 7,
   playerNames: ['You', 'The Usurper'],
@@ -65,7 +69,7 @@ export const c18TheLastBattle: Scenario = {
     lose: [
       { type: 'unitDefeated', card: 'King' },
       { type: 'deckEmpty', players: [1] },
-      { type: 'turnLimit', rounds: 24, players: [1] },
+      { type: 'turnLimit', days: 48, players: [1] },
     ],
   },
 };

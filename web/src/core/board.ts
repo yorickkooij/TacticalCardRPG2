@@ -1,3 +1,4 @@
+import { getCard } from './cards';
 import type { GameState, PlayerId, Pos, Tile } from './types';
 
 export function inBounds(state: GameState, pos: Pos): boolean {
@@ -98,4 +99,10 @@ export function quadrantsTakenByOthers(state: GameState, player: PlayerId): Set<
     if (q !== null && tile.owner !== null && tile.owner !== player) taken.add(q);
   }
   return taken;
+}
+
+/** Day and night only matter with a nocturnal card (Werewolf, Vampire) on the board or in a deck or hand. */
+export function hasNight(state: GameState): boolean {
+  const ids = [...[...tiles(state)].flatMap(({ tile }) => cardIdsOnTile(tile)), ...state.players.flatMap((p) => [...p.deck, ...p.hand].map((c) => c.card))];
+  return ids.some((id) => getCard(id).nocturnal);
 }

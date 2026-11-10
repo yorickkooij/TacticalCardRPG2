@@ -30,12 +30,14 @@
 }
 
 body.game {
+  background: #1e1610; /* near-black brown: all empty space, as under the board */
   height: 100vh;
   height: 100dvh; /* the visible height: excludes the phone browser's address bar */
   overflow: hidden;
 }
 
 .screen {
+  position: relative; /* for the corner buttons */
   height: 100vh;
   height: 100dvh; /* the visible height: excludes the phone browser's address bar */
   display: grid;
@@ -47,6 +49,100 @@ body.game {
     'hand hand side';
   column-gap: 8px;
   padding: 0 8px;
+}
+
+/* ------------------------------------------------------------------ calendar */
+
+/* square days in rows of 4, floating over the top-left of the board area */
+/* colours from palette.hex: a parchment page (sand) with slate days, today in amber */
+.calendar-panel {
+  --day: calc(32 * var(--art)); /* phones: 16, see below */
+  --day-icon: calc(24 * var(--art));
+  grid-area: board;
+  align-self: start;
+  justify-self: start;
+  position: relative;
+  z-index: 6; /* over the map */
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: calc(100% - 16px);
+  margin: 8px;
+  padding: 6px;
+  border: 2px solid #594031; /* wood 2 */
+  border-radius: 8px;
+  background: #d9d2b8; /* sand 7 */
+}
+
+.calendar-panel[hidden] {
+  display: none;
+}
+
+.calendar {
+  display: grid;
+  grid-template-columns: repeat(4, var(--day));
+  grid-auto-rows: var(--day);
+  gap: 3px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 18px;
+  overflow-y: auto; /* scrolls when the column is too short for every row */
+  scrollbar-width: thin;
+}
+
+.calendar li {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: #282e3a; /* slate 2 */
+  color: #b2c0cc; /* slate 7 */
+}
+
+.calendar .night {
+  background: #13161e; /* slate 1 */
+  color: #91a0af; /* slate 6 */
+}
+
+.calendar .past {
+  opacity: 0.4;
+}
+
+.calendar .today {
+  background: #cda66b; /* amber 6 */
+  color: #30201a; /* wood 1 */
+  box-shadow: inset 0 0 0 2px #875329; /* amber 3 */
+}
+
+.calendar .icon {
+  width: var(--day-icon);
+  height: var(--day-icon);
+}
+
+/* End day, the width of the calendar: same wood as the border, parchment text */
+button.calendar-end {
+  border: 0;
+  border-image: none;
+  border-radius: 4px;
+  padding: 6px 4px;
+  background: #594031; /* wood 2 */
+  color: #f4efdc; /* sand 8 */
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+button.calendar-end:hover:not(:disabled) {
+  background: #80664e; /* wood 3 */
+}
+
+button.calendar-end:disabled {
+  opacity: 0.5;
+}
+
+/* the calendar's End day replaces the one by the hand */
+body:has(#calendar-panel:not([hidden])) .turn-actions {
+  display: none;
 }
 
 /* ------------------------------------------------------------------ player tabs */
@@ -161,9 +257,25 @@ body.game {
   box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3);
 }
 
+.board-frame {
+  overflow: hidden; /* the frame is the viewport onto the map; main.ts sizes it */
+  border: 0;
+  border-image: none;
+  box-shadow: none;
+}
+
 .board-frame canvas {
   display: block;
   image-rendering: pixelated;
+}
+
+/* bigger than the frame: drag to pan (main.ts), so touches move the map, not the page */
+.board-frame.pannable {
+  cursor: grab;
+}
+
+.board-frame.pannable canvas {
+  touch-action: none;
 }
 
 .board-frame .banner {
@@ -184,6 +296,11 @@ body.game {
 .hand-bar .deck-window {
   grid-row: 1 / 3;
   margin-bottom: 8px; /* ends level with the End phase button (its bottom margin) */
+}
+
+/* End day lives in the calendar then: the deck ends level with the hand */
+body:has(#calendar-panel:not([hidden])) .hand-bar .deck-window {
+  margin-bottom: 0;
 }
 
 .deck-window,
@@ -207,15 +324,59 @@ body.game {
   flex: 1;
 }
 
-.turn-actions .cog {
-  flex: none;
-  padding: 0 4px;
-  line-height: 0;
+/* settings, zoom in, zoom out: a column in the top-right corner, as tall as a player
+   tab (--tools-h, set by main.ts); a square cog over two half-height zoom buttons */
+:root {
+  --tools-h: 96px;
+  --tools-w: calc(var(--tools-h) / 2);
 }
 
-.turn-actions .cog[aria-pressed='true'] {
+.corner-tools {
+  position: absolute; /* scrolls away with the page on phones */
+  top: 0;
+  right: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-rows: 2fr 1fr 1fr;
+  width: var(--tools-w);
+  height: var(--tools-h);
+}
+
+.corner-tools button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  font-size: 20px;
+}
+
+/* + and − drawn as bars, so they sit exactly in the middle whatever the font does */
+.zoom-btn::before,
+.zoom-btn::after {
+  grid-area: 1 / 1;
+  width: calc(12 * var(--art));
+  height: calc(3 * var(--art));
+  background: currentColor;
+  box-shadow: 0 var(--art) 0 var(--wood-dark); /* like the buttons' text shadow */
+}
+
+.zoom-btn::before {
+  content: '';
+}
+
+#zoom-in::after {
+  content: '';
+  width: calc(3 * var(--art));
+  height: calc(12 * var(--art));
+}
+
+.cog[aria-pressed='true'] {
   border-image-source: url(/assets/ui/button_pressed.png);
 }
+
 
 .deck-window {
   display: flex;
@@ -238,7 +399,7 @@ button.deck {
   border-image: none;
   background: none;
   padding: 0;
-  margin-top: 6px;
+  margin-top: 14px; /* level with the hand cards (.hand-cards top padding) */
 }
 
 .deck-stack {
@@ -285,15 +446,6 @@ button.deck.pulse .deck-stack img {
   flex-direction: column;
 }
 
-.hand-title {
-  margin: 0;
-  font-size: 15px;
-  height: 22px;
-  line-height: 22px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .hand-cards {
   display: flex;
@@ -302,7 +454,7 @@ button.deck.pulse .deck-stack img {
   overflow-y: hidden;
   padding: 14px 4px 4px; /* room for the lifted card */
   min-height: calc(var(--card) + 40px);
-  align-items: flex-end;
+  align-items: flex-start; /* cards stay level with the deck when the bar grows */
 }
 
 .hand-cards .hint {
@@ -399,6 +551,11 @@ button.hand-card:disabled {
 
 .sidebar {
   grid-area: side;
+  position: relative;
+  z-index: 30; /* over the corner buttons */
+  background: #1e1610;
+  margin-right: -8px; /* to the screen edge (over .screen's padding), covering the buttons fully */
+  padding-right: 8px;
   width: var(--side);
   min-height: 0;
   display: flex;
@@ -430,6 +587,7 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
 }
 
 .side-head h1 {
+  flex: 1;
   margin: 0;
   font-size: 15px;
   font-weight: 600;
@@ -514,14 +672,10 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
 
 /* min-height: landscape phones (max-height 500px) get their own layout below, even when narrow */
 @media (max-width: 760px) and (min-height: 501px) {
-  body.game {
-    height: auto;
-    overflow: auto;
-  }
+  /* the whole game fits the screen: the board gets whatever height is left */
   .screen {
-    height: auto;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
     grid-template-areas: 'tabs' 'board' 'hand' 'side';
     /* every panel touches its neighbours and the screen edges: no space to spare */
     padding: 0;
@@ -574,6 +728,29 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
     --frame-img: url(/assets/ui/box_wood_thin.png);
     --frame-slice: 8;
     --frame-space: calc(7 * var(--u));
+  }
+  /* calendar at half size */
+  .calendar-panel {
+    --day: calc(16 * var(--art));
+    --day-icon: calc(12 * var(--art));
+    gap: 3px;
+    max-height: calc(100% - 8px);
+    margin: 4px;
+    padding: 3px;
+    border-width: 1px;
+    border-radius: 5px;
+  }
+  .calendar {
+    gap: 2px;
+    font-size: 11px;
+  }
+  button.calendar-end {
+    padding: 3px 2px;
+    font-size: 11px;
+  }
+  /* the player tab leaves room for the corner buttons (beats the layouts' padding: 0) */
+  .screen .tabs {
+    padding-right: var(--tools-w);
   }
   /* deck and hand cards at 1× art (64 px) instead of 2×, keeping whole art pixels;
      the dragged card matches them (it lives on <body>, outside .hand-bar) */
@@ -665,11 +842,10 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
      End turn + cog at the bottom; tabs and board to the right */
   .screen {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    /* the deck spans two rows so the board starts right under the (shorter) tabs */
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    /* the deck is no taller than the tab beside it, so board and hand both start under them */
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
       'deck tabs side'
-      'deck board side'
       'hand board side'
       'actions board side';
     padding: 0;
@@ -678,9 +854,37 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   .hand-bar {
     display: contents; /* its windows become grid items of .screen */
   }
+  /* deck card on the left; "Deck: n", the draw cost and a compact Shuffle to its right */
   .hand-bar .deck-window {
     grid-area: deck;
+    grid-template-rows: auto auto;
+    align-content: center;
+    row-gap: 2px;
     margin-bottom: 0;
+    padding-top: 0;
+  }
+  .deck-window button.deck {
+    grid-row: 1 / 3;
+  }
+  /* .hand-bar: beats the base rules further down the file */
+  .hand-bar .deck-window .shuffle {
+    grid-column: 2;
+    justify-self: start;
+    padding: 0 2px;
+    font-size: 11px;
+  }
+  .hand-bar .deck-window .deck-label {
+    font-size: 11px;
+    line-height: 1.15;
+  }
+  .hand-bar .deck-window .deck-cost {
+    min-height: 0;
+  }
+  /* "draw: free" on one line, so the label is no taller than the deck */
+  .deck-cost {
+    flex-direction: row;
+    gap: 2px;
+    min-height: 0;
   }
   .hand-window {
     grid-area: hand;
@@ -998,4 +1202,101 @@ button.hand-card.dragging {
     opacity: 0;
     transform: translate(-50%, 8px);
   }
+}
+
+/* close (✕) in the top right of the title panel */
+.side-head {
+  position: relative;
+}
+
+.side-head h1 {
+  padding-right: 28px; /* room for ✕ */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-head .close-info {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+/* ------------------------------------------------------------------ phones: centred board, info instead of the game */
+
+@media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
+  .board-frame {
+    margin-inline: auto;
+  }
+  .sidebar {
+    margin-right: 0;
+    padding-right: 0;
+  }
+
+  /* info open: the game isn't shown. Your turn fills the left half; the title panel and
+     the log share the right half. Everything fits the screen; the panels scroll inside. */
+  body.game.show-info {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  body.show-info .screen {
+    height: 100dvh;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'turn head'
+      'turn log';
+    gap: 0;
+    padding: 0;
+  }
+  body.show-info .tabs,
+  body.show-info .board-panel,
+  body.show-info .hand-bar,
+  body.show-info .calendar-panel,
+  body.show-info .corner-tools,
+  body.show-info #selection {
+    display: none;
+  }
+  body.show-info .sidebar {
+    display: contents; /* its panels become grid items */
+  }
+  body.show-info .side-head {
+    grid-area: head;
+    margin: 0;
+  }
+  body.show-info .turn-panel {
+    grid-area: turn;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+  }
+  body.show-info .log {
+    grid-area: log;
+    min-height: 0;
+    margin: 0;
+  }
+}
+
+/* upright phones, info open: one column (title, your turn, log); turn and log share the height */
+@media (max-width: 760px) and (orientation: portrait) {
+  body.show-info .screen {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'head' 'turn' 'log';
+  }
+}
+
+/* the story popup never outgrows the screen: when the story is too long, only its text scrolls */
+#story .pass-card {
+  max-height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#story .story-text {
+  min-height: 0;
+  max-height: none;
 }

@@ -16,7 +16,10 @@ import type { Scenario } from '../../core/types';
 export const c10ClearingTheRoads: Scenario = {
   id: 'c10-clearing-the-roads',
   name: 'Clearing the Roads',
-  description: 'Act II finale. Wipe out every bandit camp in the valley within 16 rounds, with whatever your deck gives you.',
+  description: 'Act II finale. Wipe out every bandit camp in the valley within 32 days, with whatever your deck gives you.',
+  story:
+    'The chief is in chains, but his captains are not. They have scattered across the valley: one in the hills, one in the woods, and one in a fortified hall that calls itself the new keep.\n\n' +
+    'They no longer wait behind their walls. They raid, they recruit, and they strike wherever they see weakness. The traders will not come back until every camp is gone, and the season is short. Take whatever soldiers the muster gives you and clear the roads for good.',
   width: 7,
   height: 5,
   playerNames: ['You', 'Bandits'],
@@ -37,6 +40,6 @@ export const c10ClearingTheRoads: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'eliminate', players: [1] }],
-    lose: [{ type: 'deckEmpty', players: [1] }, { type: 'turnLimit', rounds: 16, players: [1] }],
+    lose: [{ type: 'deckEmpty', players: [1] }, { type: 'turnLimit', days: 32, players: [1] }],
   },
 };

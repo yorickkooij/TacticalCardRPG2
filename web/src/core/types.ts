@@ -112,6 +112,8 @@ export interface CardDef {
   hitsAll?: boolean;
   /** Units only: all its damage heals at the end of every turn (anyone's), so it must die in one. */
   regenerates?: boolean;
+  /** Units only: a creature of the night. With one in the game, the calendar shows day and night. */
+  nocturnal?: boolean;
   /** Units only: movement points per turn (default DEFAULT_MOVEMENT). */
   movement?: number;
   /**
@@ -183,6 +185,8 @@ export interface TurnState {
   phase: Phase;
   /** 1-based; increments each time play passes back to the first player. */
   round: number;
+  /** The calendar: +1 every time a turn starts (idle players' turns too). 0 during setup. */
+  day: number;
   /** Cards drawn so far this turn (the next draw costs drawCost(drawn) AP). */
   drawn: number;
   /** Deck shuffles so far this turn (the next costs shuffleCost(shuffled) AP). */
@@ -276,6 +280,8 @@ export interface GameState {
   setup: SetupState | null;
   /** How the game can be won or lost (from the scenario). */
   goals: Goals;
+  /** No movement phase this game (from the scenario). */
+  noMovePhase?: boolean;
   /** holdTile progress: "<win condition index>:<player>" → turns started holding it. */
   holdTurns: Record<string, number>;
   /** Set when the game is over; no actions are allowed after that. */
@@ -314,8 +320,8 @@ export type LoseCondition = ForPlayers &
   (
     | /** Your deck is empty when your turn starts. */
     { type: 'deckEmpty' }
-    | /** The game ends after round `rounds`: everyone it applies to who hasn't won, loses. */
-    { type: 'turnLimit'; rounds: number }
+    | /** The game ends after day `days`: everyone it applies to who hasn't won, loses. */
+    { type: 'turnLimit'; days: number }
     | /** One of your units of type `card` dies (e.g. a King). */
     { type: 'unitDefeated'; card: string }
   );
@@ -389,6 +395,8 @@ export interface Scenario {
   tiles?: PresetTile[];
   /** How the game is won and lost. Defaults to: eliminate every opponent. */
   goals?: Goals;
+  /** Skip the movement phase: ending placement ends the turn (early harvesting levels). */
+  noMovePhase?: boolean;
   /**
    * 'found': players first place a free settlement each (setup phase).
    * 'immediate': the first player's turn starts right away.

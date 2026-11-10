@@ -166,10 +166,10 @@ export class CombatDialog {
     const tag = attrs ? 'button' : 'div';
     return `<${tag} ${attrs ? 'type="button"' : ''} class="fighter ${cls}" data-uid="${f.uid}" ${attrs}
         title="${escapeHtml(f.name)} · ${ATTACK_LABEL[f.type]} · attack ${f.attack} · defense ${f.defense}/${f.maxDefense}">
-      <img class="fi-sprite ${mirror ? 'mirror' : ''}" src="/assets/cards/${f.sprite}.png" alt="${escapeHtml(f.name)}">
-      <img class="fi-atk" src="/assets/icons/${ATTACK_ICON[f.type]}_small.png" alt="${f.type}">
+      <img class="fi-sprite ${mirror ? 'mirror' : ''}" src="assets/cards/${f.sprite}.png" alt="${escapeHtml(f.name)}">
+      <img class="fi-atk" src="assets/icons/${ATTACK_ICON[f.type]}_small.png" alt="${f.type}">
       <b class="fi-pow">${f.attack}</b>
-      <img class="fi-hpicon" src="/assets/icons/icon_health_small.png" alt="defense">
+      <img class="fi-hpicon" src="assets/icons/icon_health_small.png" alt="defense">
       <b class="fi-hp">${f.defense}</b>
       <span class="fi-name">${escapeHtml(f.name)}</span>
       ${extra}
@@ -191,7 +191,7 @@ export class CombatDialog {
         <div class="occupy-list">${units
           .map(
             (u, i) => `<label><input type="checkbox" data-uid="${u.uid}" ${i < room ? 'checked' : ''}>
-              <img class="sprite mirror" src="/assets/cards/${u.sprite}.png" alt=""> ${escapeHtml(getCard(u.card).name)}</label>`,
+              <img class="sprite mirror" src="assets/cards/${u.sprite}.png" alt=""> ${escapeHtml(getCard(u.card).name)}</label>`,
           )
           .join('')}</div>
         <button type="button" class="primary" data-act="occupy">Confirm</button>`;
@@ -346,7 +346,7 @@ export class CombatDialog {
     if (!field) return;
     const sprites = (pos: Pos, mirror: boolean) =>
       getTile(s, pos)!
-        .units.map((u) => `<img class="${mirror ? 'mirror' : ''}" src="/assets/cards/${u.sprite}.png" alt="">`)
+        .units.map((u) => `<img class="${mirror ? 'mirror' : ''}" src="assets/cards/${u.sprite}.png" alt="">`)
         .join('');
     const el = document.createElement('div');
     el.className = 'standoff';
@@ -430,7 +430,7 @@ export class CombatDialog {
       const n = 1 + Math.floor(Math.random() * 3);
       const fx = document.createElement('div');
       fx.className = 'fx slash';
-      fx.style.backgroundImage = `url(/assets/effects/Slash${n}.png)`;
+      fx.style.backgroundImage = `url(assets/effects/Slash${n}.png)`;
       fighter.appendChild(fx);
       setTimeout(() => fx.remove(), 600);
     } else {
@@ -482,7 +482,7 @@ export class CombatDialog {
       fx.className = `fx sheet ${align}`;
       const u = (n: number) => `calc(${n} * var(--art))`;
       fx.style.width = fx.style.height = u(size);
-      fx.style.backgroundImage = `url(/assets/${src})`;
+      fx.style.backgroundImage = `url(assets/${src})`;
       fx.style.backgroundSize = `${u(cols * size)} ${u(rows * size)}`;
       parent.appendChild(fx);
       let frame = 0;

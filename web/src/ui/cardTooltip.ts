@@ -22,7 +22,7 @@ const ICONS: Record<string, string> = {
 };
 
 const MOD_LABEL: Record<string, string> = {
-  ap: 'AP',
+  ap: 'time',
   travelCost: 'travel cost',
   fortification: 'fortification',
   regen: 'healing per turn',
@@ -45,7 +45,7 @@ function escape(s: string): string {
 function stat(key: string, value: number, signed = false): string {
   const icon = ICONS[key];
   const text = signed && value > 0 ? `+${value}` : `${value}`;
-  return `<span class="stat" title="${MOD_LABEL[key] ?? key}"><img src="/assets/icons/${icon}.png" alt="${MOD_LABEL[key] ?? key}">${text}</span>`;
+  return `<span class="stat" title="${MOD_LABEL[key] ?? key}"><img src="assets/icons/${icon}.png" alt="${MOD_LABEL[key] ?? key}">${text}</span>`;
 }
 
 function row(label: string, items: string[]): string {

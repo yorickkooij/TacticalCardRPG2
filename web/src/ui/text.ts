@@ -24,7 +24,7 @@ export const REASON_TEXT: Record<ActionError, string> = {
   unitNotHere: "that unit isn't on this tile",
   sameTile: 'pick a different tile',
   noPath: 'no route through your own territory',
-  notEnoughAP: 'not enough AP',
+  notEnoughAP: 'not enough time',
   noMovementLeft: 'not enough movement points left this turn',
   recruitLocation: 'units are recruited in a settlement (or on the tile their card names)',
   inCombat: 'finish the fight first',
@@ -51,13 +51,13 @@ export function escapeHtml(s: string): string {
 export const possessive = (name: string) => (name === 'You' ? 'Your' : `${name}'s`);
 
 export const icon =(name: string, alt: string) =>
-  `<img class="icon" src="/assets/icons/${name}.png" alt="${alt}" title="${alt}">`;
+  `<img class="icon" src="assets/icons/${name}.png" alt="${alt}" title="${alt}">`;
 
 export const RESOURCE_NAME: Record<Resource, string> = {
   food: 'Food',
   wood: 'Wood',
   metal: 'Metal',
-  ap: 'Actions',
+  ap: 'Time',
 };
 
 /** One-line explanations for tooltips. */
@@ -65,5 +65,5 @@ export const RESOURCE_HINT: Record<Resource, string> = {
   food: 'Food: pays for units.',
   wood: 'Wood: pays for buildings and some units.',
   metal: 'Metal: pays for elite units and the Castle.',
-  ap: `Actions: spent on moving units. Reset to the base amount each turn, plus what your tiles produce.`,
+  ap: 'Time: spent on drawing, shuffling and playing cards. What your tiles produce each day; unused time is lost at the end of your turn.',
 };

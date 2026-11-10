@@ -18,6 +18,10 @@ export const c08KnivesInTheDark: Scenario = {
   id: 'c08-knives-in-the-dark',
   name: 'Knives in the Dark',
   description: 'Bandit archers hold the woods. Arrows beat swords, but nobody can shoot what they cannot see: send Assassins.',
+  story:
+    'Now every bandit with a sword is a bandit with a bow. They have pulled back into the deep woods and the camp beyond, and anyone who walks up the path is shot full of holes before they see who shot them.\n\n' +
+    'An archer has to see what he shoots. Some of your settlers have quiet feet and sharp knives, and no wish to explain where they learned to use them. Send them through the trees at night.\n\n' +
+    'Steel, arrows and knives each beat one and lose to another. Send them together, and they cover for each other.',
   width: 6,
   height: 4,
   playerNames: ['You', 'Bandits'],
@@ -37,6 +41,6 @@ export const c08KnivesInTheDark: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'eliminate', players: [1] }],
-    lose: [{ type: 'turnLimit', rounds: 14, players: [1] }],
+    lose: [{ type: 'turnLimit', days: 28, players: [1] }],
   },
 };

@@ -19,6 +19,9 @@ export const c13HowlsInTheForest: Scenario = {
   id: 'c13-howls-in-the-forest',
   name: 'Howls in the Forest',
   description: 'Werewolves prowl the valley, and they are deadliest in the woods. Hunt the ones in the open first.',
+  story:
+    'The Witch warned you that the curse would not stand still. In the villages it touched first, the afflicted no longer walk on two legs. At night the valley fills with howling.\n\n' +
+    'Werewolves are strong in the open and stronger among the trees, where the dark is theirs. Do not follow them into the forest until you have to. Hunt the ones in the fields and villages first, and when you go into the woods, go in force.',
   width: 6,
   height: 4,
   playerNames: ['You', 'The Afflicted'],
@@ -39,6 +42,6 @@ export const c13HowlsInTheForest: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'eliminate', players: [1] }],
-    lose: [{ type: 'turnLimit', rounds: 16, players: [1] }],
+    lose: [{ type: 'turnLimit', days: 32, players: [1] }],
   },
 };

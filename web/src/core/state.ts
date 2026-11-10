@@ -39,6 +39,8 @@ export interface NewGameOptions {
   scenario?: string;
   /** How the game is won and lost. Defaults to none (an endless sandbox, handy for tests). */
   goals?: Goals;
+  /** Skip the movement phase (see Scenario.noMovePhase). */
+  noMovePhase?: boolean;
 }
 
 /**
@@ -93,6 +95,7 @@ export function createGame(options: NewGameOptions = {}): GameState {
       player: players[0]!.id,
       phase: setup ? 'setup' : 'place',
       round: 1,
+      day: 0,
       drawn: 0,
       shuffled: 0,
       attackedFrom: [],
@@ -100,6 +103,7 @@ export function createGame(options: NewGameOptions = {}): GameState {
     combat: null,
     setup,
     goals: structuredClone(options.goals ?? { win: [], lose: [] }),
+    ...(options.noMovePhase ? { noMovePhase: true } : {}),
     holdTurns: {},
     outcome: null,
     nextUid,
@@ -137,6 +141,7 @@ export function createScenarioGame(scenario: Scenario, options: { seed?: number 
     ...(scenario.startingHand ? { startingHand: scenario.startingHand } : {}),
     ...(scenario.tiles ? { tiles: scenario.tiles } : {}),
     goals: scenario.goals ?? DEFAULT_GOALS,
+    ...(scenario.noMovePhase ? { noMovePhase: true } : {}),
     ...(start.type === 'found'
       ? {
           setup: {

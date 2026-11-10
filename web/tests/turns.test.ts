@@ -12,7 +12,7 @@ const draw = (player: number): Action => ({ type: 'draw', player });
 describe('new game', () => {
   it("starts in the first player's placement phase", () => {
     const s = game();
-    expect(s.turn).toEqual({ player: P1, phase: 'place', round: 1, drawn: 0, shuffled: 0, attackedFrom: [] });
+    expect(s.turn).toEqual({ player: P1, phase: 'place', round: 1, day: 1, drawn: 0, shuffled: 0, attackedFrom: [] });
   });
 
   it('everyone starts with a small purse; the first turn harvests like any other', () => {
@@ -83,7 +83,7 @@ describe('turn order and phases', () => {
 
     r = apply(r.state, end(P1));
     s = r.state;
-    expect(s.turn).toEqual({ player: P2, phase: 'place', round: 1, drawn: 0, shuffled: 0, attackedFrom: [] });
+    expect(s.turn).toEqual({ player: P2, phase: 'place', round: 1, day: 2, drawn: 0, shuffled: 0, attackedFrom: [] });
     expect(types(r.events)).toEqual(['apExpired', 'turnStarted', 'apReset', 'drew', 'drew', 'drew', 'phaseChanged']);
   });
 
@@ -280,5 +280,14 @@ describe('regenerating units', () => {
     expect(next.turn.player).toBe(P2);
     expect(getTile(next, { x: 3, y: 3 })!.units[0]!.damage).toBe(0);
     expect(getTile(next, { x: 3, y: 2 })!.units[0]!.damage).toBe(4); // Forest has no regen
+  });
+});
+
+describe('noMovePhase', () => {
+  it('ending placement ends the turn', () => {
+    const s = createGame({ seed: 1, noMovePhase: true });
+    const next = run(s, end(P1));
+    expect(next.turn.player).toBe(P2);
+    expect(next.turn.phase).toBe('place');
   });
 });

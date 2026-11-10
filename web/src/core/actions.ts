@@ -10,7 +10,7 @@ import {
   validateStrike,
 } from './combat';
 import type { CombatError } from './combat';
-import { checkAfterAction, checkAfterHarvest, checkRoundStart, checkTurnStart } from './goals';
+import { checkAfterAction, checkAfterHarvest, checkDayStart, checkTurnStart } from './goals';
 import { harvestYields } from './harvest';
 import { findRoute, groupAllowance, movementLeft, movementOf, routesFrom, withinReach } from './movement';
 import { tileStats } from './stats';
@@ -50,7 +50,7 @@ export type GameEvent =
   /** `cost`: movement points spent by each moving unit. */
   | { type: 'moved'; player: PlayerId; from: Pos; to: Pos; units: number[]; path: Pos[]; cost: number }
   | { type: 'phaseChanged'; player: PlayerId; phase: Phase }
-  | { type: 'turnStarted'; player: PlayerId; round: number }
+  | { type: 'turnStarted'; player: PlayerId; round: number; day: number }
   /** Setup phase: it's now `player`'s turn to found their settlement. */
   | { type: 'foundingTurn'; player: PlayerId; card: string }
   | { type: 'apReset'; player: PlayerId; ap: number }
@@ -297,7 +297,7 @@ export function apply(state: GameState, action: Action): ApplyResult {
       occupy(next, action.player, action.units, events);
       break;
     case 'endPhase': {
-      if (next.turn.phase === 'place') {
+      if (next.turn.phase === 'place' && !next.noMovePhase) {
         next.turn.phase = 'move';
         events.push({ type: 'phaseChanged', player: action.player, phase: 'move' });
       } else {
@@ -326,10 +326,7 @@ export function startNextTurn(state: GameState, events: GameEvent[]): void {
   let round = state.turn.round;
   while (!state.outcome) {
     index = (index + 1) % state.players.length;
-    if (index === 0) {
-      round++;
-      if (!checkRoundStart(state, round, events)) return;
-    }
+    if (index === 0) round++;
     const next = state.players[index]!;
     // an idle player's turn is just its harvest and healing; play moves straight on
     if (!next.lost && beginTurn(state, next.id, round, events) && !next.idle) return;
@@ -371,11 +368,12 @@ function heal(state: GameState, player: PlayerId, events: GameEvent[]): void {
 
 /** Start `player`'s turn. Returns false if they dropped out at the start of it (e.g. an empty deck). */
 export function beginTurn(state: GameState, player: PlayerId, round: number, events: GameEvent[]): boolean {
-  if (!checkTurnStart(state, player, events)) return false;
-  state.turn = { player, phase: 'place', round, drawn: 0, shuffled: 0, attackedFrom: [] };
+  const day = state.turn.day + 1;
+  if (!checkDayStart(state, day, events) || !checkTurnStart(state, player, events)) return false;
+  state.turn = { player, phase: 'place', round, day, drawn: 0, shuffled: 0, attackedFrom: [] };
   // Fresh movement points for this player's units.
   for (const row of state.board) for (const tile of row) for (const u of tile?.units ?? []) if (u.owner === player) u.moved = 0;
-  events.push({ type: 'turnStarted', player, round });
+  events.push({ type: 'turnStarted', player, round, day });
   heal(state, player, events);
   harvestInto(state, player, events);
   if (round === 1) drawOpening(state, player, events);
@@ -471,6 +469,7 @@ export function canActFrom(state: GameState, player: PlayerId, from: Pos): boole
 
 /** Does the player have any unit that could still move or attack this turn? */
 export function hasMovesLeft(state: GameState, player: PlayerId): boolean {
+  if (state.noMovePhase) return false;
   for (let y = 0; y < state.height; y++)
     for (let x = 0; x < state.width; x++) if (canActFrom(state, player, { x, y })) return true;
   return false;

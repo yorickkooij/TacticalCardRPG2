@@ -10,8 +10,9 @@ export const c01FirstFurrows: Scenario = {
   name: 'First Furrows',
   description: 'The settlers are hungry. Plough Fields, put Farmers to work, and harvest 4 food in one turn.',
   story:
-    "The reeve's cart creaks to a halt in an empty valley. A single Village stands by the river, its granary bare.\n\n" +
-    'Winter is three moons off. Turn the soil, set the settlers to work, and fill the stores before the frost.',
+    'The Grey Plague emptied the border provinces a generation ago. The fields went to thistle, the roads went to bramble, and the people who were left went south and never came back.\n\n' +
+    'Now the Queen wants her borderlands back. She has made you her reeve and given you a cart of seed, a handful of settlers and a writ with her seal. The cart creaks to a halt in an empty valley. Only one Village still stands by the river, and its granary is bare.\n\n' +
+    'The settlers are hungry and tired from the road. Before anything else, the soil must be turned.',
   width: 3,
   height: 3,
   playerNames: ['You'],
@@ -21,9 +22,10 @@ export const c01FirstFurrows: Scenario = {
   deckTop: ['Fields', 'Farmer', 'Fields'],
   startingHand: [],
   tiles: [{ pos: { x: 1, y: 1 }, card: 'Village', owner: 1 }],
+  noMovePhase: true,
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'production', resource: 'food', amount: 4 }],
-    lose: [{ type: 'turnLimit', rounds: 8 }],
+    lose: [{ type: 'turnLimit', days: 8 }],
   },
 };

@@ -18,6 +18,9 @@ export const c07ArrowsFromTheRidge: Scenario = {
   id: 'c07-arrows-from-the-ridge',
   name: 'Arrows from the Ridge',
   description: 'Armoured bandits hold the ridge. Knights shrug off swords, but not arrows: bring Archers.',
+  story:
+    'The bandits learn fast. The survivors fled to the volcanic ridge, stripped the armour from dead soldiers, and now sit behind the warm black rock in plate.\n\n' +
+    'Swords ring off their breastplates. Your Knights would need two blows for every one of theirs. But a well-aimed arrow finds the gaps in any armour, and the ridge has no roof. Bring Archers.',
   width: 5,
   height: 3,
   playerNames: ['You', 'Bandits'],
@@ -36,6 +39,6 @@ export const c07ArrowsFromTheRidge: Scenario = {
   start: { type: 'immediate' },
   goals: {
     win: [{ type: 'eliminate', players: [1] }],
-    lose: [{ type: 'turnLimit', rounds: 12, players: [1] }],
+    lose: [{ type: 'turnLimit', days: 24, players: [1] }],
   },
 };

@@ -154,12 +154,12 @@ export function checkAfterHarvest(state: GameState, player: PlayerId, events: Ga
 }
 
 /**
- * Round `round` is about to start. Returns false if a round limit ran out: everyone it
+ * Day `day` is about to start. Returns false if a day limit ran out: everyone it
  * applies to loses (and the game ends if that leaves one player or nobody).
  */
-export function checkRoundStart(state: GameState, round: number, events: GameEvent[]): boolean {
+export function checkDayStart(state: GameState, day: number, events: GameEvent[]): boolean {
   for (const cond of state.goals.lose) {
-    if (cond.type !== 'turnLimit' || round <= cond.rounds) continue;
+    if (cond.type !== 'turnLimit' || day <= cond.days) continue;
     for (const p of inGame(state)) if (appliesTo(cond, p.id)) loseOut(state, p, { type: 'lose', condition: cond }, events);
   }
   checkLastStanding(state, events);

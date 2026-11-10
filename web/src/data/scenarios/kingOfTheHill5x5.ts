@@ -3,7 +3,7 @@ import { STARTER_DECK } from '../decks';
 
 /**
  * A neutral Volcano sits in the middle of a 5×5 board. Take it and keep it through
- * three of your turns, or wipe the other player off the board. Draw after 20 rounds.
+ * three of your turns, or wipe the other player off the board. Draw after 40 days.
  * The middle row and column belong to no quarter, so nobody can found next to the hill:
  * both players start equally far away from it.
  */
@@ -20,6 +20,6 @@ export const kingOfTheHill5x5: Scenario = {
   start: { type: 'found', card: 'Village', exclusiveQuadrants: true },
   goals: {
     win: [{ type: 'holdTile', pos: { x: 2, y: 2 }, turns: 3 }, { type: 'eliminate' }],
-    lose: [{ type: 'deckEmpty' }, { type: 'turnLimit', rounds: 20 }],
+    lose: [{ type: 'deckEmpty' }, { type: 'turnLimit', days: 40 }],
   },
 };

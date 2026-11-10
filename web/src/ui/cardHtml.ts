@@ -12,8 +12,8 @@ const FRAME: Record<CardKind, string> = {
 };
 
 export function cardHtml(def: CardDef, sprite = def.sprite): string {
-  return `<span class="card" style="background-image:url(/assets/cards/${FRAME[def.kind]}.png)">
-    <img class="art" src="/assets/cards/${sprite}.png" alt="" draggable="false">
+  return `<span class="card" style="background-image:url(assets/cards/${FRAME[def.kind]}.png)">
+    <img class="art" src="assets/cards/${sprite}.png" alt="" draggable="false">
     <span class="name">${escapeHtml(def.name)}</span>
   </span>`;
 }

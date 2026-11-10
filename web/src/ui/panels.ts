@@ -10,6 +10,8 @@ import {
   getCard,
   getTile,
   harvestTotal,
+  hasNight,
+  isNight,
   fortificationLeft,
   hasMovesLeft,
   movementLeft,
@@ -19,7 +21,7 @@ import {
   unitStats,
   validate,
 } from '../core';
-import type { CardKind, GameState, Player, Pos, Resources, StatSource } from '../core';
+import type { CardKind, GameState, Player, PlayerId, Pos, Resources, StatSource } from '../core';
 import { RESOURCE_ICON } from '../render/assets';
 import { cardHtml } from './cardHtml';
 import { cardTooltipHtml } from './cardTooltip';
@@ -47,6 +49,10 @@ function sourcesHtml(sources: StatSource[]): string {
 
 const activePlayer = (s: GameState): Player => s.players.find((p) => p.id === s.turn.player)!;
 
+/** Alone against the game (everyone else idle or AI) your turn is the whole day. */
+const endLabel = (s: GameState) =>
+  s.players.filter((p) => !p.lost && !p.idle && !p.ai).length > 1 ? 'End turn' : 'End day';
+
 // ------------------------------------------------------------------ player tabs (XNA PlayerInfoTab)
 
 /** `shown` lets the resource numbers lag behind the real state while a harvest animates. */
@@ -57,10 +63,11 @@ export function renderPlayers(el: HTMLElement, state: GameState, shown: GameStat
       const active = p.id === state.turn.player;
       return `
       <div class="tab ${active ? 'active' : ''}" style="--pc:${p.color}" ${active ? 'aria-current="true"' : ''}>
-        <img class="portrait" src="/assets/mugshots/earl_1.png" alt="">
+        <img class="portrait" src="assets/mugshots/earl_1.png" alt="">
         <span class="who">
           <span class="chip">${escapeHtml(p.name)}</span>
           ${active ? '<span class="turn-marker">◆ turn</span>' : ''}
+          ${active && !calendarEvents(state, p.id).size ? `<span class="cards">Day ${state.turn.day}</span>` : ''}
           <span class="cards" title="Cards left in your deck">Deck ${p.deck.length}</span>
           <span class="cards" title="Cards in your hand">Hand ${p.hand.length}</span>
         </span>
@@ -95,13 +102,54 @@ export interface TurnPanelEls {
   endPhase: HTMLButtonElement;
   harvestPreview: HTMLElement;
   goals: HTMLElement;
+  calendar: HTMLElement;
+}
+
+/** Calendar events for `player` by day. For now the only event is their last day (turnLimit): a skull. */
+function calendarEvents(state: GameState, player: PlayerId): Map<number, string> {
+  const events = new Map<number, string>();
+  for (const c of state.goals.lose)
+    if (c.type === 'turnLimit' && (!c.players || c.players.includes(player))) events.set(c.days, 'skull');
+  return events;
+}
+
+/**
+ * Every day up to the last event, laid out like a calendar (CSS wraps the rows). Event days
+ * show their icon instead of the number; so do daybreak (sun) and nightfall (moon), and
+ * night days are shaded. Empty when there are no events (light changes don't count).
+ */
+export function calendarHtml(state: GameState, player: PlayerId): string {
+  const today = state.turn.day;
+  const events = calendarEvents(state, player);
+  const lastDay = Math.max(0, ...events.keys());
+  const withNight = hasNight(state);
+  const night = (d: number) => isNight(d, state.players.length);
+  return Array.from({ length: lastDay }, (_, i) => {
+    const d = i + 1;
+    // sun or moon where the light changes, unless a real event takes the day
+    const light = withNight && (d === 1 || night(d) !== night(d - 1)) ? (night(d) ? 'moon' : 'sun') : undefined;
+    const event = events.get(d) ?? light;
+    const cls = ['day', d < today && 'past', d === today && 'today', withNight && night(d) && 'night', event].filter(Boolean).join(' ');
+    const what = { skull: ': your last day', sun: ': daybreak', moon: ': nightfall' }[event ?? ''] ?? '';
+    const title = `Day ${d}${d === today ? ' (today)' : ''}${what}`;
+    return `<li class="${cls}" title="${title}">${event ? icon(`icon_${event}`, title) : d}</li>`;
+  }).join('');
 }
 
 export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boolean) {
   const p = activePlayer(state);
-  const { phase, round, drawn } = state.turn;
+  const { phase, day, drawn } = state.turn;
   const setup = phase === 'setup';
   els.goals.innerHTML = goalsHtml(state, p.id);
+  els.calendar.innerHTML = calendarHtml(state, p.id);
+  els.calendar.parentElement!.hidden = !els.calendar.innerHTML;
+  // a tall calendar scrolls: bring today into view when the day changes (not on every render)
+  const todayCell = els.calendar.querySelector<HTMLElement>('.today');
+  if (todayCell && els.calendar.dataset.day !== String(day)) {
+    els.calendar.dataset.day = String(day);
+    const cal = els.calendar.getBoundingClientRect();
+    els.calendar.scrollTop += todayCell.getBoundingClientRect().top - cal.top - cal.height / 2;
+  }
   if (state.outcome) {
     const { title } = outcomeText(state, state.outcome);
     els.title.textContent = `Game over · ${title}`;
@@ -115,22 +163,23 @@ export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boole
   }
   els.title.innerHTML = setup
     ? `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(p.name)} founds <span class="hint">· setup</span>`
-    : `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(possessive(p.name))} turn <span class="hint">· round ${round}</span>`;
+    : `<span class="swatch" style="--pc:${p.color}"></span>${escapeHtml(possessive(p.name))} turn <span class="hint">· day ${day}</span>`;
   els.phases.querySelectorAll<HTMLElement>('li').forEach((li) => {
     const ph = li.dataset.phase;
+    li.hidden = ph === 'move' && !!state.noMovePhase;
     li.classList.toggle('current', ph === phase);
     li.classList.toggle('done', !setup && (ph === 'harvest' || (ph === 'place' && phase === 'move')));
   });
 
   // XNA showed the back of the top card, so you can see what *kind* of card comes next.
   const top = p.deck.at(-1);
-  els.deckTop.src = top ? `/assets/cards/${BACKS[getCard(top.card).kind]}.png` : '/assets/cards/card_none.png';
+  els.deckTop.src = top ? `assets/cards/${BACKS[getCard(top.card).kind]}.png` : 'assets/cards/card_none.png';
   const canDraw = validate(state, { type: 'draw', player: p.id });
   const nextDraw = drawCost(drawn);
   els.deck.disabled = busy || !canDraw.ok;
   els.deck.classList.toggle('pulse', canDraw.ok && !busy && drawn === 0);
   els.deck.title = canDraw.ok
-    ? `Draw a card${nextDraw ? ` for ${nextDraw} AP` : ' (free)'}; each further draw this turn costs 1 AP more`
+    ? `Draw a card${nextDraw ? ` for ${nextDraw} time` : ' (free)'}; each further draw this turn costs 1 time more`
     : `Can't draw: ${REASON_TEXT[canDraw.reason]}`;
   els.deckLabel.innerHTML = `Deck: ${p.deck.length}<br><span class="hint deck-cost">${
     phase === 'place' ? `draw: ${costHtml({ ap: nextDraw })}` : '—'
@@ -151,18 +200,18 @@ export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boole
     els.help.textContent =
       p.hand.length >= HAND_LIMIT
         ? `Hand full (${HAND_LIMIT}). Play cards from your hand onto the board.`
-        : `Your first draw each turn is free, then 1 AP, 2 AP, … Playing a card costs ${PLAY_AP_COST} AP plus its own cost; a unit costs 1 AP more for every earlier play of that card (killed units return to your hand). Your first shuffle each turn is free, then 1 AP, 2 AP, … AP left over is lost when your turn ends; moving uses movement points, not AP.`;
+        : `Your first draw each turn is free, then 1, 2, … time. Playing a card costs ${PLAY_AP_COST} time plus its own cost; a unit costs 1 more for every earlier play of that card (killed units return to your hand). Your first shuffle each turn is free, then 1, 2, … time. Time left over is lost when your day ends; moving uses movement points, not time.`;
     // nothing could move or attack: the movement phase would end straight away, so skip it
-    els.endPhase.textContent = hasMovesLeft(state, p.id) ? 'To movement →' : 'End turn';
+    els.endPhase.textContent = hasMovesLeft(state, p.id) ? 'To movement →' : endLabel(state);
   } else {
     els.help.textContent =
       'Click one of your tiles with units, tick who goes, then click a green tile. Moving is free: each unit has movement points per turn, and each step costs the travel cost in the tile\'s top-left corner (a Road can make it free). A unit that hasn\'t moved yet can always take one step. Attacking a tile: first beat its units, then its fortification (top-right corner). Damage stays: at the start of your turn each of your tiles heals by its regen.';
-    els.endPhase.textContent = 'End turn';
+    els.endPhase.textContent = endLabel(state);
   }
   els.endPhase.disabled = busy || setup;
 
   const next = harvestTotal(state, p.id);
-  const base = BASE_AP > 0 ? `${BASE_AP} base AP, plus ` : '';
+  const base = BASE_AP > 0 ? `${BASE_AP} base time, plus ` : '';
   els.harvestPreview.innerHTML = `Your next harvest: ${base}${resourceList(next, 'nothing yet')}`;
 }
 
@@ -210,7 +259,7 @@ export function renderHand(
           ? 'Cards are played in the placement phase'
           : !affordable
             ? "Can't afford"
-            : `Play ${c.name} (${apCost} AP to play${c.cost ? ' plus the card cost' : ''}). Drag it onto the board, or click it and then a spot.`;
+            : `Play ${c.name} (${apCost} time to play${c.cost ? ' plus the card cost' : ''}). Drag it onto the board, or click it and then a spot.`;
       const cost = founding ? undefined : { ...c.cost, ap: apCost };
       return `
         <button type="button" class="hand-card ${selectedIndex === i ? 'selected' : ''} ${draggingIndex === i ? 'dragging' : ''}"
@@ -276,7 +325,7 @@ export function tileInfoHtml(state: GameState, pos: Pos, picker?: UnitPicker): s
       const cls = picker ? (spent ? 'spent' : `pickable ${picker.selected.has(u.uid) ? 'picked' : ''}`) : '';
       return `<li class="${cls}" ${picker && spent ? 'title="Already moved as far as it can this turn"' : ''}>
         ${check}
-        <img class="sprite" src="/assets/cards/${u.sprite}.png" alt="">
+        <img class="sprite" src="assets/cards/${u.sprite}.png" alt="">
         <span class="cname">${escapeHtml(getCard(u.card).name)}</span>
         <span class="stats">
           ${icon(`icon_${s.type}2`, `${s.type} · attack`)}${s.attack}
@@ -289,7 +338,7 @@ export function tileInfoHtml(state: GameState, pos: Pos, picker?: UnitPicker): s
     .join('');
   const buildings = tile.buildings
     .map(
-      (b) => `<li><img class="sprite" src="/assets/cards/${b.sprite}.png" alt="">
+      (b) => `<li><img class="sprite" src="assets/cards/${b.sprite}.png" alt="">
         <span class="cname">${escapeHtml(getCard(b.card).name)}</span></li>`,
     )
     .join('');
@@ -302,7 +351,7 @@ export function tileInfoHtml(state: GameState, pos: Pos, picker?: UnitPicker): s
 
   return `
     <div class="tile-head">
-      <img class="sprite" src="/assets/cards/${tile.sprite}.png" alt="">
+      <img class="sprite" src="assets/cards/${tile.sprite}.png" alt="">
       <div>
         <strong>${escapeHtml(def.name)}</strong>
         <span class="owner" style="--pc:${owner?.color ?? '#888'}">${owner ? escapeHtml(owner.name) : 'Neutral'}</span>

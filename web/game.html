@@ -15,8 +15,23 @@
     <div class="screen">
       <!-- XNA PlayerInfoTab: wooden tabs hanging from the top edge; always expanded, the active player in colour -->
       <nav id="players" class="tabs" aria-label="Players"></nav>
+      <!-- days up to the last event, with End day under them (on phones End day stays by the hand) -->
+      <div id="calendar-panel" class="calendar-panel" hidden>
+        <ol id="calendar" class="calendar" aria-label="Calendar"></ol>
+        <button id="calendar-end" type="button" class="calendar-end" title="Space"></button>
+      </div>
+
+      <!-- top right of the screen, under the info panels: as tall as a player tab (main.ts) -->
+      <div id="corner-tools" class="corner-tools">
+        <button id="toggle-info" type="button" class="cog" title="Show turn info, goals and log" aria-pressed="false">
+          <img class="icon" src="/assets/icons/icon_settings.png" alt="Turn info" />
+        </button>
+        <button id="zoom-in" type="button" class="zoom-btn" title="Zoom in" aria-label="Zoom in"></button>
+        <button id="zoom-out" type="button" class="zoom-btn" title="Zoom out" aria-label="Zoom out"></button>
+      </div>
 
       <main id="board" class="board-panel">
+        <!-- the canvas inside is the whole map; when it's bigger than the frame, drag to pan -->
         <div id="board-frame" class="board-frame">
           <div id="banner" class="banner" aria-live="polite"></div>
           <div id="toast" class="toast" role="status" hidden>
@@ -36,15 +51,11 @@
           <button id="shuffle" type="button" class="shuffle" title="Shuffle your deck: you'll see the back of a new top card">Shuffle</button>
         </div>
         <div class="hand-window">
-          <h2 id="hand-title" class="hand-title">Hand</h2>
           <div id="hand" class="hand-cards"></div>
         </div>
         <!-- always visible: under the hand on wide screens, pinned to the bottom on phones -->
         <div class="turn-actions">
           <button id="end-phase" type="button" class="primary" title="Space">End phase</button>
-          <button id="toggle-info" type="button" class="cog" title="Show turn info, goals and log" aria-pressed="false">
-            <img class="icon" src="/assets/icons/icon_settings.png" alt="Turn info" />
-          </button>
         </div>
       </section>
 
@@ -52,10 +63,11 @@
       <aside class="sidebar">
         <header class="side-head">
           <h1>Tactical Card RPG</h1>
+          <button id="close-info" type="button" class="close-info" title="Close" aria-label="Close">✕</button>
           <div class="actions">
-            <a class="gallery-link" href="/" title="Pick a scenario">Scenarios</a>
+            <a class="gallery-link" href="./" title="Pick a scenario">Scenarios</a>
             <button id="new-game" type="button" title="Restart this scenario">Restart</button>
-            <a class="gallery-link" href="/gallery.html" title="Card gallery">Cards</a>
+            <a class="gallery-link" href="gallery.html" title="Card gallery">Cards</a>
           </div>
         </header>
         <section class="panel-section turn-panel">

@@ -21,6 +21,10 @@ export const c14TheCountOfRedPeak: Scenario = {
   id: 'c14-the-count-of-red-peak',
   name: 'The Count of Red Peak',
   description: 'The Count of Red Peak is behind the curse. His wounds close at the end of every turn: strike him down in one go.',
+  story:
+    'The trail of the curse leads to Red Peak, a crag of red stone where an old castle hangs over the valley. Its lord, the Count, has not been seen by daylight in a hundred years. The Witch says he cast the curse, and that the King, who rode north to find its source, never came back from his gate.\n\n' +
+    'The Count does not die like other men. Every wound you give him has closed by nightfall, so chipping at him is useless: break through and kill him in a single assault.\n\n' +
+    'His thralls and wolves will not wait for you to come. Red Peak is steep, so build your Roads before you march.',
   width: 7,
   height: 5,
   playerNames: ['You', 'The Count'],
@@ -46,7 +50,7 @@ export const c14TheCountOfRedPeak: Scenario = {
     win: [{ type: 'eliminate', players: [1] }],
     lose: [
       { type: 'unitDefeated', card: 'Vampire', players: [2] },
-      { type: 'turnLimit', rounds: 18, players: [1] },
+      { type: 'turnLimit', days: 36, players: [1] },
     ],
   },
 };
