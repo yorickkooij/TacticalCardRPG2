@@ -36,10 +36,11 @@
         <!-- the canvas inside is the whole map; when it's bigger than the frame, drag to pan -->
         <div id="board-frame" class="board-frame">
           <div id="banner" class="banner" aria-live="polite"></div>
-          <div id="toast" class="toast" role="status" hidden>
-            <span>Nothing left to draw or play.</span>
-            <button id="toast-action" type="button" class="primary"></button>
-          </div>
+        </div>
+        <!-- in the board area, not the board frame, so a small board doesn't clip it -->
+        <div id="toast" class="toast" role="status" hidden>
+          <span>Nothing left to draw or play.</span>
+          <button id="toast-action" type="button" class="primary"></button>
         </div>
       </main>
 
@@ -47,7 +48,7 @@
       <section id="hand-bar" class="hand-bar" aria-label="Your cards">
         <div class="deck-window">
           <button id="deck" type="button" class="deck" title="Draw a card">
-            <span id="deck-stack" class="deck-stack"><img id="deck-top" alt="Top of deck" /></span>
+            <span id="deck-stack" class="deck-stack"><img id="deck-top" alt="Top of deck" /><span id="deck-cost" class="deck-cost"></span></span>
           </button>
           <span id="deck-label" class="deck-label"></span>
           <button id="shuffle" type="button" class="shuffle" title="Shuffle your deck: you'll see the back of a new top card">Shuffle</button>

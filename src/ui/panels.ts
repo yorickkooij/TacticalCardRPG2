@@ -33,6 +33,12 @@ function costHtml(cost: Partial<Resources> | undefined): string {
   return resourceList(cost, '<span class="free">free</span>');
 }
 
+/** A hand card's cost as icons only: 2 food is two food icons; "free" when there are none. */
+function costIconsHtml(cost: Partial<Resources> | undefined): string {
+  const icons = RESOURCES.flatMap((k) => Array<string>(Math.max(0, cost?.[k] ?? 0)).fill(icon(RESOURCE_ICON[k], RESOURCE_NAME[k])));
+  return icons.length ? icons.join('') : '<span class="free">free</span>';
+}
+
 function resourceList(r: Partial<Resources> | undefined, empty = ''): string {
   const parts = RESOURCES.filter((k) => (r?.[k] ?? 0) !== 0).map(
     (k) => `<span class="res">${icon(RESOURCE_ICON[k], k)}${r![k]}</span>`,
@@ -66,13 +72,18 @@ export function renderPlayers(el: HTMLElement, state: GameState, shown: GameStat
       return `
       <div class="tab ${active ? 'active' : ''}" style="--pc:${p.color}" ${active ? 'aria-current="true"' : ''}>
         <img class="portrait" src="assets/mugshots/earl_1.png" alt="">
-        <span class="who">
+        ${
+          // your own tab: no name, deck or hand (the deck and hand show those); Day only without a calendar
+          active
+            ? calendarEvents(state, p.id).size
+              ? ''
+              : `<span class="who"><span class="cards">Day ${state.turn.day}</span></span>`
+            : `<span class="who">
           <span class="chip">${escapeHtml(p.name)}</span>
-          ${active ? '<span class="turn-marker">◆ turn</span>' : ''}
-          ${active && !calendarEvents(state, p.id).size ? `<span class="cards">Day ${state.turn.day}</span>` : ''}
-          <span class="cards" title="Cards left in your deck">Deck ${p.deck.length}</span>
-          <span class="cards" title="Cards in your hand">Hand ${p.hand.length}</span>
-        </span>
+          <span class="cards" title="Cards left in their deck">Deck ${p.deck.length}</span>
+          <span class="cards" title="Cards in their hand">Hand ${p.hand.length}</span>
+        </span>`
+        }
         <span class="resources">${shownRes.map(
           (r) => `<span class="res-cell" data-res="${r}" title="${escapeHtml(RESOURCE_HINT[r])}">
             <span class="res-name">${RESOURCE_NAME[r]}</span>
@@ -87,7 +98,7 @@ export function renderPlayers(el: HTMLElement, state: GameState, shown: GameStat
 /** The active player's time, for the top of the calendar (`shown` lags like the tabs). */
 export function calendarTimeHtml(state: GameState, shown: GameState = state): string {
   const ap = shown.players.find((x) => x.id === state.turn.player)!.resources.ap;
-  return `<span class="res-name">${RESOURCE_NAME.ap}</span><span class="res-value">${icon(RESOURCE_ICON.ap, RESOURCE_NAME.ap)}<b>${ap}</b></span>`;
+  return `<span class="res-name">${icon(RESOURCE_ICON.ap, '')}${RESOURCE_NAME.ap}:</span><b class="res-value">${ap}</b>`;
 }
 
 // ------------------------------------------------------------------ turn panel
@@ -105,6 +116,7 @@ export interface TurnPanelEls {
   deck: HTMLButtonElement;
   deckTop: HTMLImageElement;
   deckLabel: HTMLElement;
+  deckCost: HTMLElement;
   shuffle: HTMLButtonElement;
   help: HTMLElement;
   endPhase: HTMLButtonElement;
@@ -189,12 +201,14 @@ export function renderTurnPanel(els: TurnPanelEls, state: GameState, busy: boole
   els.deck.title = canDraw.ok
     ? `Draw a card${nextDraw ? ` for ${nextDraw} time` : ' (free)'}; each further draw this turn costs 1 time more`
     : `Can't draw: ${REASON_TEXT[canDraw.reason]}`;
-  els.deckLabel.innerHTML = `Deck: ${p.deck.length}<br><span class="hint deck-cost">${
-    phase === 'place' ? `draw: ${costHtml({ ap: nextDraw })}` : '—'
-  }</span>`;
+  els.deckLabel.textContent = `Deck: ${p.deck.length}`;
+  // inside the deck button, so clicking it draws
+  els.deckCost.hidden = phase !== 'place';
+  // always a number (0, not "free"), so the panel keeps its size; the first draw is usually auto-drawn anyway
+  els.deckCost.innerHTML = `<span class="deck-cost-label">draw:</span>${icon(RESOURCE_ICON.ap, RESOURCE_NAME.ap)}<b>${nextDraw}</b>`;
   const canShuffle = validate(state, { type: 'shuffle', player: p.id });
   els.shuffle.disabled = busy || !canShuffle.ok;
-  els.shuffle.innerHTML = `Shuffle ${costHtml({ ap: shuffleCost(state.turn.shuffled) })}`;
+  els.shuffle.innerHTML = `Shuffle: ${costHtml({ ap: shuffleCost(state.turn.shuffled) })}`;
 
   if (setup) {
     const card = getCard(state.setup!.card).name;
@@ -273,7 +287,7 @@ export function renderHand(
         <button type="button" class="hand-card ${selectedIndex === i ? 'selected' : ''} ${draggingIndex === i ? 'dragging' : ''}"
           data-index="${i}" ${disabled ? 'disabled' : ''} title="${escapeHtml(why)}" aria-label="${escapeHtml(c.name)}">
           ${cardHtml(c)}
-          <span class="cost">${costHtml(cost)}</span>
+          <span class="cost">${costIconsHtml(cost)}</span>
         </button>`;
     })
     .join('');

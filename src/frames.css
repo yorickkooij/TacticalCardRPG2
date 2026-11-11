@@ -1,19 +1,11 @@
 /*
- * Pixel UI frames ported from the XNA project (GameManagement/UI/Frame.cs).
- *
- * Frame.DrawFrame cut a square texture into a 3×3 grid, drew the corners as-is and
- * TILED the edges and middle. CSS border-image with `repeat` does exactly that.
- * --art is the CSS length of one art pixel (a whole number of device pixels, see
- * applyPixelScale in main.ts); --px (1 or 2) doubles the frames on large screens.
- * --u = one frame pixel. Every image size in the UI must be an integer multiple of
- * --art, so all art pixels stay visible and crisp.
- *
- *   box_wood.png   48×48, 16px slices  → wooden window (Settings.standardUIBox)
- *   box_wood_thin  24×24, 8px slices   → the same window at half thickness (phones)
- *   tooltip.png    48×48, 16px slices  → cream paper (tooltips)
- *   box_text.png   48×48, 16px slices  → wooden frame around a white field (search bar)
- *   button_*.png   64×32, 6px slices   → buttons_wood.png split into normal/hover/pressed
- *   box_wood_bar   48×8,  16px ends    → wooden bar, used under headings
+ * Flat pixel UI, in the calendar's style: a one-big-pixel (--cp, 2 art pixels) outline with the corner
+ * pixel cut off, over a flat fill. Colours are the old wooden-frame ones, all in palette.hex:
+ *   wood:   #3b2329 outline, #735626 fill, #4f3820 hover / pressed
+ *   paper:  #010102 outline (ink 1), #e9debc fill (tooltips, toast, log)
+ * The outline is drawn as background layers, not a CSS border, so the corners can lose a pixel
+ * without clip-path (which would also clip content that pokes out, like the Shuffle button).
+ * --art is the CSS length of one art pixel (a whole number of device pixels, see applyPixelScale in main.ts).
  */
 
 :root {
@@ -28,45 +20,12 @@
   --leaf-light: #629d59;
   --paper: #e2e4d6;
   --ink: #2a2016;
-  /* wooden window frame: --frame is the size the art is drawn at, --frame-space the room the
-     panel reserves for it (smaller lets content overlap the frame's inner shadow) */
-  --frame: calc(16 * var(--u));
-  --frame-img: url(/assets/ui/box_wood.png);
-  --frame-slice: 16;
-  --frame-space: var(--frame);
-  --paper: calc(16 * var(--u)); /* paper frame (tooltips); only one thickness exists */
+  --cp: calc(2 * var(--art)); /* one big pixel: the outline's thickness */
+  /* room a panel reserves on each side: the outline plus a little space inside it */
+  --frame-space: calc(3 * var(--cp));
 }
 
-.frame-wood,
-.frame-paper,
-.frame-field {
-  border-style: solid;
-  border-width: var(--frame);
-  border-image-width: var(--frame);
-  border-image-repeat: repeat;
-  image-rendering: pixelated;
-  background: none;
-}
-
-.frame-wood {
-  border-image-source: url(/assets/ui/box_wood.png);
-  border-image-slice: 16 fill;
-  color: var(--text);
-}
-
-.frame-paper {
-  border-image-source: url(/assets/ui/tooltip.png);
-  border-image-slice: 16 fill;
-  color: var(--ink);
-}
-
-.frame-field {
-  border-image-source: url(/assets/ui/box_text.png);
-  border-image-slice: 16 fill;
-  color: var(--ink);
-}
-
-/* Wooden bar under a heading (box_wood_bar: 16px end caps, tiled middle). */
+/* Wooden line under a heading. */
 .bar-under {
   position: relative;
   padding-bottom: calc(10px * var(--px));
@@ -78,21 +37,66 @@
   left: 0;
   right: 0;
   bottom: 0;
-  height: calc(8 * var(--u));
-  border-style: solid;
-  border-width: 0 calc(16 * var(--u));
-  border-image: url(/assets/ui/box_wood_bar.png) 0 16 fill / 0 calc(16 * var(--u)) repeat;
-  image-rendering: pixelated;
+  height: var(--cp);
+  background: #4f3820;
 }
 
-/* ------------------------------------------------------------------ buttons (ButtonWindowObject) */
+/* ------------------------------------------------------------------ the box: outline with notched corners
+
+   Anything listed here draws --box-line / --box-fill; a rule further on that sets its own
+   background (or background: none) replaces the box. */
+
+button,
+.topbar,
+.side-head,
+.panel-section,
+.tab,
+.deck-window,
+.hand-window,
+.pass-card,
+.combat-dialog,
+.tooltip,
+.toast,
+.log,
+.hover-card,
+.deck-cost {
+  --box-line: #3b2329;
+  --box-fill: #735626;
+  border: var(--frame-space) solid transparent;
+  border-image: none;
+  background:
+    linear-gradient(var(--box-fill) 0 0) center / calc(100% - 2 * var(--cp)) calc(100% - 2 * var(--cp)) no-repeat border-box,
+    linear-gradient(var(--box-line) 0 0) center / calc(100% - 2 * var(--cp)) 100% no-repeat border-box,
+    linear-gradient(var(--box-line) 0 0) center / 100% calc(100% - 2 * var(--cp)) no-repeat border-box;
+}
+
+/* rounder corners, two steps like the calendar panel: the outline is three crossed rectangles,
+   the fill two, inset by one big pixel */
+.tab,
+.deck-window,
+.hand-window {
+  background:
+    linear-gradient(var(--box-fill) 0 0) center / calc(100% - 4 * var(--cp)) calc(100% - 2 * var(--cp)) no-repeat border-box,
+    linear-gradient(var(--box-fill) 0 0) center / calc(100% - 2 * var(--cp)) calc(100% - 4 * var(--cp)) no-repeat border-box,
+    linear-gradient(var(--box-line) 0 0) center / calc(100% - 4 * var(--cp)) 100% no-repeat border-box,
+    linear-gradient(var(--box-line) 0 0) center / calc(100% - 2 * var(--cp)) calc(100% - 2 * var(--cp)) no-repeat border-box,
+    linear-gradient(var(--box-line) 0 0) center / 100% calc(100% - 4 * var(--cp)) no-repeat border-box;
+}
+
+/* paper */
+.tooltip,
+.toast,
+.log,
+.hover-card {
+  --box-line: #010102;
+  --box-fill: #e9debc;
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ buttons */
 
 button {
-  border-style: solid;
-  border-width: calc(6 * var(--u));
-  border-image: url(/assets/ui/button_normal.png) 6 fill / calc(6 * var(--u)) repeat;
-  image-rendering: pixelated;
-  background: none;
+  border-width: var(--cp);
   color: var(--text);
   text-shadow: 0 1px 0 var(--wood-dark);
   padding: 2px 8px;
@@ -101,13 +105,13 @@ button {
 /* hover only with a real pointer: on touch screens it sticks after a tap and looks disabled */
 @media (hover: hover) {
   button:hover:not(:disabled) {
-    border-image-source: url(/assets/ui/button_hover.png);
-    background: none;
+    --box-fill: #4f3820;
   }
 }
 
-button:active:not(:disabled) {
-  border-image-source: url(/assets/ui/button_pressed.png);
+button:active:not(:disabled),
+button.selected {
+  --box-fill: #4f3820;
 }
 
 button:active:not(:disabled) > * {
@@ -125,57 +129,18 @@ button:focus-visible {
 }
 
 button.primary {
-  border-image-source: url(/assets/ui/button_normal.png);
-  background: none;
   font-weight: 600;
   font-size: 16px;
   padding: 4px 10px;
 }
 
-@media (hover: hover) {
-  button.primary:hover:not(:disabled) {
-    border-image-source: url(/assets/ui/button_hover.png);
-    background: none;
-  }
-}
-
-/* Selected state: the light-blue/blue pair from buttonhighlights.png */
+/* Selected state: the light-blue from buttonhighlights.png */
 button.selected {
-  border-image-source: url(/assets/ui/button_pressed.png);
   outline: 2px solid #99d9ea;
   outline-offset: -2px;
 }
 
-/* ------------------------------------------------------------------ skin: which parts get which frame */
-
-/* wooden windows (Settings.standardUIBox) */
-.topbar,
-.side-head,
-.panel-section,
-.tab,
-.deck-window,
-.hand-window,
-.pass-card,
-.combat-dialog,
-.board-frame {
-  border-style: solid;
-  border-width: var(--frame-space);
-  border-image: var(--frame-img) var(--frame-slice) fill / var(--frame) repeat;
-  image-rendering: pixelated;
-  background: none;
-}
-
-/* paper (Settings.tooltip) */
-.tooltip,
-.toast,
-.log {
-  border-style: solid;
-  border-width: var(--paper);
-  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--paper) repeat;
-  image-rendering: pixelated;
-  background: none;
-  color: var(--ink);
-}
+/* ------------------------------------------------------------------ skin */
 
 .tooltip {
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);

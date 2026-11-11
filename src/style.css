@@ -741,6 +741,7 @@ button.primary {
   cursor: pointer;
   border: 0;
   border-image: none;
+  background: none;
   padding: 0;
   text-shadow: none;
 }

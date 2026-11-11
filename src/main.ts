@@ -59,6 +59,7 @@ const el = {
     deck: $<HTMLButtonElement>('deck'),
     deckTop: $<HTMLImageElement>('deck-top'),
     deckLabel: $('deck-label'),
+    deckCost: $('deck-cost'),
     shuffle: $<HTMLButtonElement>('shuffle'),
     help: $('phase-help'),
     endPhase: $<HTMLButtonElement>('end-phase'),
@@ -221,8 +222,11 @@ function renderAll(shownResources?: GameState) {
   // the computer's hand is never shown
   const hidden = ui.handHidden || !!active().ai;
   renderTurnPanel(el.turn, ui.game, ui.busy || hidden);
+  placeCalendar(); // it may just have been shown
   el.calendarEnd.textContent = el.turn.endPhase.textContent;
   el.calendarEnd.disabled = el.turn.endPhase.disabled;
+  fitCalendarDays(); // End day's text may have changed the calendar's width
+  snapIcons(); // after everything that moves them has rendered
   const placing = ui.game.turn.phase === 'place' && !hidden;
   const founding = ui.game.turn.phase === 'setup';
   // Outside placement the hand and deck windows are dimmed (XNA hid them).
@@ -522,8 +526,12 @@ async function startTurnSequence(before: GameState, events: GameEvent[]) {
   void runAi();
 }
 
+/** Off for now: the player makes the free first draw themselves. True brings the auto-draw back. */
+const AUTO_DRAW = false;
+
 /** The first draw of a turn is free: do it for the player as their placement phase starts. */
 async function freeDraw() {
+  if (!AUTO_DRAW) return;
   const p = active();
   const draw: Action = { type: 'draw', player: p.id };
   if (p.ai || ui.game.turn.phase !== 'place' || ui.game.turn.drawn > 0 || drawCost(0) > 0) return;
@@ -736,14 +744,53 @@ const MAX_ZOOM = 3;
 const pan = { x: 0, y: 0 };
 
 /** The corner buttons (settings, zoom) are exactly as tall as the active player tab. */
+/**
+ * Nudge the resource icons onto whole device pixels. Text widths before them (resource names, numbers)
+ * are fractional, so later icons land between pixels and the browser resamples them.
+ */
+function snapIcons() {
+  const icons = [...document.querySelectorAll<HTMLElement>('.tabs .icon, .calendar-panel .icon, .deck-window .icon, .hand-cards .icon')];
+  for (const i of icons) i.style.transform = '';
+  const dpr = window.devicePixelRatio || 1;
+  const off = (v: number) => (Math.round(v * dpr) - v * dpr) / dpr;
+  const moves = icons.map((i) => {
+    const r = i.getBoundingClientRect();
+    return [off(r.left), off(r.top)] as const;
+  });
+  icons.forEach((i, n) => {
+    const [x, y] = moves[n]!;
+    if (Math.abs(x) > 0.001 || Math.abs(y) > 0.001) i.style.transform = `translate(${x}px, ${y}px)`;
+  });
+}
+
 function fitCornerTools() {
   const tab = el.players.querySelector<HTMLElement>('.tab.active') ?? el.players.querySelector<HTMLElement>('.tab');
   if (tab) document.documentElement.style.setProperty('--tools-h', `${tab.offsetHeight}px`);
 }
 
+/**
+ * When End day or Time is wider than 4 days, grow the days to fill the calendar instead of leaving a gap.
+ * In JS so the size stays a whole number of big pixels (the gap): CSS 1fr columns land on fractional
+ * pixels, which put the icons off the pixel grid.
+ */
+function fitCalendarDays() {
+  const panel = el.calendarPanel;
+  const cal = el.turn.calendar;
+  panel.style.removeProperty('--day');
+  if (panel.hidden) return;
+  const style = getComputedStyle(cal);
+  const gap = parseFloat(style.columnGap);
+  const day = parseFloat(style.gridTemplateColumns); // the first column: the CSS --day
+  const width = cal.getBoundingClientRect().width - (cal.offsetWidth - cal.clientWidth); // less any scrollbar
+  const fit = Math.ceil((width - 3 * gap) / 4 / gap) * gap;
+  if (gap > 0 && fit > day) panel.style.setProperty('--day', `${fit}px`);
+}
+
 function fitBoard(level?: number) {
   const dpr = applyPixelScale();
   fitCornerTools(); // the tabs scale with --art too
+  fitCalendarDays(); // --art and the layout may have changed
+  snapIcons();
   if (!el.board.clientWidth) return; // hidden (phones, info open): fit again when it's back
   const z = Math.max(1, Math.round(dpr)); // device pixels per art pixel at 1×
   const frame = $('board-frame');
@@ -818,11 +865,32 @@ function initMapDrag() {
   window.addEventListener('pointercancel', () => (mapDrag = null));
 }
 
-/** Drag the calendar anywhere; on release it snaps to the nearer side of the board (remembered). */
+/** Calendar's top, in CSS px below the top of the board area (kept where it was dropped). */
+let calendarY = 8;
+
+/**
+ * Put the calendar at height `y` (default: where it was dropped), kept inside its grid area (the board, or on
+ * wide screens under the player tabs) and, on the right, under the corner buttons. Clamping doesn't change the
+ * remembered height.
+ */
+function placeCalendar(y?: number) {
+  const panel = el.calendarPanel;
+  const b = el.board.getBoundingClientRect();
+  if (y !== undefined) calendarY = Math.round(y);
+  // the top of its grid area: where it would sit without its margin
+  const areaTop = panel.getBoundingClientRect().top - parseFloat(getComputedStyle(panel).marginTop);
+  const tools = $('corner-tools').getBoundingClientRect();
+  const min = panel.classList.contains('right') ? Math.max(8, tools.bottom - areaTop + 8) : 8;
+  const max = b.bottom - areaTop - panel.offsetHeight - 8;
+  panel.style.marginTop = `${Math.round(Math.max(min, Math.min(calendarY + b.top - areaTop, max)))}px`;
+}
+
+/** Drag the calendar anywhere; on release it snaps to the nearer side of the board at the height it was dropped (remembered). */
 function initCalendarDrag() {
   const panel = el.calendarPanel;
   try {
     panel.classList.toggle('right', localStorage.getItem('calendarSide') === 'right');
+    calendarY = Number(localStorage.getItem('calendarY') ?? calendarY) || calendarY;
   } catch {}
   let start: { x: number; y: number } | null = null;
   panel.addEventListener('pointerdown', (e) => {
@@ -843,8 +911,10 @@ function initCalendarDrag() {
     panel.style.transform = '';
     panel.classList.remove('dragging');
     panel.classList.toggle('right', right);
+    placeCalendar(r.top - b.top);
     try {
       localStorage.setItem('calendarSide', right ? 'right' : 'left');
+      localStorage.setItem('calendarY', String(calendarY));
     } catch {}
   };
   panel.addEventListener('pointerup', drop);
@@ -868,7 +938,10 @@ async function main() {
     if (e.pointerType !== 'mouse' && hoverHandIndex !== null && !(e.target as Element).closest('.hand-card')) hoverHandCard(null);
   });
   // the board area changes size with the window, the info column, the move panel…: refit
-  new ResizeObserver(() => fitBoard()).observe(el.board);
+  new ResizeObserver(() => {
+    fitBoard();
+    placeCalendar();
+  }).observe(el.board);
 
   board = new BoardView(app, {
     onHover: boardHover,

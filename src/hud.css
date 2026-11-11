@@ -43,9 +43,10 @@ body.game {
   display: grid;
   /* player tabs stacked left of the board, so the board keeps the full height */
   grid-template-columns: auto minmax(0, 1fr) auto; /* the side column collapses while it's empty */
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     'tabs board side'
+    'cal board side'
     'hand hand side';
   column-gap: 8px;
   padding: 0 8px;
@@ -55,9 +56,17 @@ body.game {
 
 /* square days in rows of 4, floating over the top-left of the board area */
 /* colours from palette.hex: a parchment page (sand) with slate days, today in amber */
+/* drawn in big pixels (--cp, 2 art pixels): borders, gaps and padding are whole multiples of it, and every
+   box loses its corner pixel (--notch) instead of having smooth rounded corners */
 .calendar-panel {
   --day: calc(32 * var(--art)); /* phones: 16, see below */
   --day-icon: calc(24 * var(--art));
+  --cp: calc(2 * var(--art));
+  --notch: polygon(
+    var(--cp) 0, calc(100% - var(--cp)) 0, calc(100% - var(--cp)) var(--cp), 100% var(--cp),
+    100% calc(100% - var(--cp)), calc(100% - var(--cp)) calc(100% - var(--cp)), calc(100% - var(--cp)) 100%,
+    var(--cp) 100%, var(--cp) calc(100% - var(--cp)), 0 calc(100% - var(--cp)), 0 var(--cp), var(--cp) var(--cp)
+  );
   grid-area: board;
   align-self: start;
   justify-self: start;
@@ -65,13 +74,25 @@ body.game {
   z-index: 6; /* over the map */
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: calc(3 * var(--cp));
   max-height: calc(100% - 16px);
   margin: 8px;
-  padding: 6px;
-  border: 2px solid #594031; /* wood 2 */
-  border-radius: 8px;
-  background: #d9d2b8; /* sand 7 */
+  padding: calc(4 * var(--cp)); /* 1 of them is the border */
+  /* rounder than the days: two steps per corner. A CSS border can't follow the steps, so the panel is wood
+     (wood 2) cut to shape, with the parchment (sand 7) laid over it as two crossed rectangles; the gap
+     where they cross is the border's diagonal pixel. */
+  --c2: calc(2 * var(--cp));
+  clip-path: polygon(
+    var(--c2) 0, calc(100% - var(--c2)) 0, calc(100% - var(--c2)) var(--cp), calc(100% - var(--cp)) var(--cp),
+    calc(100% - var(--cp)) var(--c2), 100% var(--c2), 100% calc(100% - var(--c2)), calc(100% - var(--cp)) calc(100% - var(--c2)),
+    calc(100% - var(--cp)) calc(100% - var(--cp)), calc(100% - var(--c2)) calc(100% - var(--cp)), calc(100% - var(--c2)) 100%,
+    var(--c2) 100%, var(--c2) calc(100% - var(--cp)), var(--cp) calc(100% - var(--cp)), var(--cp) calc(100% - var(--c2)),
+    0 calc(100% - var(--c2)), 0 var(--c2), var(--cp) var(--c2), var(--cp) var(--cp), var(--c2) var(--cp)
+  );
+  background:
+    linear-gradient(#d9d2b8, #d9d2b8) center / calc(100% - 2 * var(--c2)) calc(100% - 2 * var(--cp)) no-repeat,
+    linear-gradient(#d9d2b8, #d9d2b8) center / calc(100% - 2 * var(--cp)) calc(100% - 2 * var(--c2)) no-repeat,
+    #594031;
 }
 
 .calendar-panel[hidden] {
@@ -84,9 +105,13 @@ body.game {
   user-select: none;
 }
 
+/* left: under the player tabs (wide screens; phones keep it over the board, see below) */
+.calendar-panel:not(.right) {
+  grid-area: cal;
+}
+
 .calendar-panel.right {
-  justify-self: end;
-  margin-top: calc(var(--tools-h) + 8px);
+  justify-self: end; /* its height (margin-top) is set by main.ts */
 }
 
 .calendar-panel.dragging {
@@ -94,11 +119,12 @@ body.game {
   opacity: 0.85;
 }
 
-/* Time on top of the calendar; the drag handle on touch screens (the days scroll) */
+/* Time on top of the calendar: [hourglass Time] … [amount], as wide as the days (or its own content);
+   the drag handle on touch screens (the days scroll) */
 .calendar-time {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 6px;
   touch-action: none;
   color: #30201a; /* wood 1 */
@@ -106,21 +132,22 @@ body.game {
 }
 
 .calendar-time .res-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   font-size: 14px;
 }
 
 .calendar-time .res-value {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   font-size: 18px;
+  padding-right: calc(6 * var(--art)); /* matches the hourglass art's 6 transparent pixels on its left */
 }
 
 .calendar {
   display: grid;
   grid-template-columns: repeat(4, var(--day));
   grid-auto-rows: var(--day);
-  gap: 3px;
+  gap: var(--cp);
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -133,7 +160,7 @@ body.game {
 .calendar li {
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  clip-path: var(--notch);
   background: #282e3a; /* slate 2 */
   color: #b2c0cc; /* slate 7 */
 }
@@ -150,7 +177,7 @@ body.game {
 .calendar .today {
   background: #cda66b; /* amber 6 */
   color: #30201a; /* wood 1 */
-  box-shadow: inset 0 0 0 2px #875329; /* amber 3 */
+  box-shadow: inset 0 0 0 var(--cp) #875329; /* amber 3 */
 }
 
 .calendar .icon {
@@ -162,8 +189,8 @@ body.game {
 button.calendar-end {
   border: 0;
   border-image: none;
-  border-radius: 4px;
-  padding: 6px 4px;
+  clip-path: var(--notch);
+  padding: calc(3 * var(--cp)) calc(2 * var(--cp));
   background: #594031; /* wood 2 */
   color: #f4efdc; /* sand 8 */
   font-size: 16px;
@@ -206,10 +233,15 @@ body:has(#calendar-panel:not([hidden])) .turn-actions {
   padding: 0 4px 2px;
 }
 
-/* resources in their 2×2 grid, centred under the portrait row */
+/* resources in a row, centred under the portrait row */
 .tab .resources {
   grid-column: 1 / -1;
   justify-self: center;
+}
+/* your own tab has no name column: the resources sit beside the portrait */
+.tab:not(:has(.who)) .resources {
+  grid-column: auto;
+  justify-self: start;
 }
 
 /* The active player's whole tab is outlined in their colour (whole device pixels, like the art). */
@@ -239,20 +271,15 @@ body:has(#calendar-panel:not([hidden])) .turn-actions {
   white-space: nowrap;
 }
 
-.tab .who .turn-marker {
-  color: var(--accent);
-  font-size: 12px;
-}
-
 .tab .cards {
   color: var(--muted);
   font-size: 12px;
 }
 
-/* 2×2 grid; each cell: name on top, icon + amount below */
+/* one row; each cell: name on top, icon + amount below */
 .tab .resources {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-auto-flow: column;
   gap: 2px 12px;
 }
 
@@ -366,7 +393,9 @@ body:has(#calendar-panel:not([hidden])) .hand-bar .deck-window {
    tab (--tools-h, set by main.ts); a square cog over two half-height zoom buttons */
 :root {
   --tools-h: 96px;
-  --tools-w: calc(var(--tools-h) / 2);
+  /* no taller than 96 art pixels: desktop tabs are tall, and the buttons got huge */
+  --tools-size: min(var(--tools-h), calc(96 * var(--art)));
+  --tools-w: calc(var(--tools-size) / 2);
 }
 
 .corner-tools {
@@ -377,7 +406,7 @@ body:has(#calendar-panel:not([hidden])) .hand-bar .deck-window {
   display: grid;
   grid-template-rows: 2fr 1fr 1fr;
   width: var(--tools-w);
-  height: var(--tools-h);
+  height: var(--tools-size);
 }
 
 .corner-tools button {
@@ -412,7 +441,7 @@ body:has(#calendar-panel:not([hidden])) .hand-bar .deck-window {
 }
 
 .cog[aria-pressed='true'] {
-  border-image-source: url(/assets/ui/button_pressed.png);
+  --box-fill: #4f3820;
 }
 
 
@@ -428,7 +457,6 @@ body:has(#calendar-panel:not([hidden])) .hand-bar .deck-window {
   font-size: 13px;
   text-align: center;
   line-height: 1.2;
-  min-height: 2.4em;
 }
 
 /* the deck is the card stack itself, not a wooden button */
@@ -447,7 +475,7 @@ button.deck {
   height: var(--card);
 }
 
-.deck-stack img {
+.deck-stack > img {
   display: block;
   width: 100%;
   height: 100%;
@@ -459,11 +487,11 @@ button.deck {
     0 9px 0 -3px #1e1610;
 }
 
-button.deck:hover:not(:disabled) .deck-stack img {
+button.deck:hover:not(:disabled) .deck-stack > img {
   transform: translateY(-3px);
 }
 
-button.deck.pulse .deck-stack img {
+button.deck.pulse .deck-stack > img {
   animation: deckpulse 1.6s ease-in-out infinite;
 }
 
@@ -569,8 +597,10 @@ button.hand-card:disabled {
 
 .hand-card .cost {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 4px;
+  max-width: var(--card);
+  gap: 0;
   min-height: 18px;
   font-size: 13px;
   color: var(--text);
@@ -760,30 +790,31 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
 /* ------------------------------------------------------------------ phones (portrait and landscape) */
 
 @media (max-width: 760px), (orientation: landscape) and (max-height: 500px) {
-  /* half-thickness wooden frames; content may cover their 1px inner shadow */
+  /* panels keep less room inside their outline */
   :root {
-    --frame: calc(8 * var(--u));
-    --frame-img: url(/assets/ui/box_wood_thin.png);
-    --frame-slice: 8;
-    --frame-space: calc(7 * var(--u));
+    --frame-space: calc(2 * var(--cp));
   }
-  /* calendar at half size */
+  /* the calendar floats over the board on either side; calendar at half size */
+  .calendar-panel:not(.right) {
+    grid-area: board;
+  }
   .calendar-panel {
     --day: calc(16 * var(--art));
     --day-icon: calc(12 * var(--art));
-    gap: 3px;
+    gap: var(--cp); /* same big pixels, less padding */
     max-height: calc(100% - 8px);
     margin: 4px;
-    padding: 3px;
-    border-width: 1px;
-    border-radius: 5px;
+    padding: var(--c2); /* 1 of them is the border */
   }
   .calendar {
-    gap: 2px;
     font-size: 11px;
   }
+  /* the deck is small here: just [icon] n on it */
+  .deck-cost-label {
+    display: none;
+  }
   button.calendar-end {
-    padding: 3px 2px;
+    padding: calc(3 * var(--cp)) var(--cp);
     font-size: 11px;
   }
   /* the player tab leaves room for the corner buttons (beats the layouts' padding: 0) */
@@ -817,11 +848,6 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   .deck-window .shuffle {
     grid-column: 1 / -1;
     justify-self: center;
-  }
-  .deck-cost {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
   }
   /* one tab in a row above the board, everything side by side */
   .tabs {
@@ -908,21 +934,12 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   .hand-bar .deck-window .shuffle {
     grid-column: 2;
     justify-self: start;
-    padding: 0 2px;
-    font-size: 11px;
+    padding: 1px 4px;
+    font-size: 13px;
   }
   .hand-bar .deck-window .deck-label {
     font-size: 11px;
     line-height: 1.15;
-  }
-  .hand-bar .deck-window .deck-cost {
-    min-height: 0;
-  }
-  /* "draw: free" on one line, so the label is no taller than the deck */
-  .deck-cost {
-    flex-direction: row;
-    gap: 2px;
-    min-height: 0;
   }
   .hand-window {
     grid-area: hand;
@@ -1011,7 +1028,7 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   image-rendering: pixelated;
 }
 
-/* ------------------------------------------------------------------ hover window (XNA Tooltip, paper frame) */
+/* ------------------------------------------------------------------ hover window (paper box, frames.css) */
 
 .hover-card {
   position: fixed;
@@ -1020,10 +1037,6 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   max-width: min(320px, calc(100vw - 16px));
   padding: 0 4px;
   pointer-events: none;
-  border-style: solid;
-  border-width: var(--paper);
-  border-image: url(/assets/ui/tooltip.png) 16 fill / var(--paper) repeat;
-  image-rendering: pixelated;
   color: var(--ink);
   font-size: 13px;
   line-height: 1.3;
@@ -1077,12 +1090,12 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 13px;
-  padding: 0 4px;
+  font-size: 15px;
+  padding: 2px 6px;
   white-space: nowrap;
   /* sits over the panel's bottom border; relative, so the panel keeps its size */
   position: relative;
-  top: 5px;
+  top: 2px;
 }
 
 
@@ -1191,13 +1204,41 @@ button.hand-card.dragging {
   white-space: nowrap;
 }
 
-/* "draw: [icon] n" and "Shuffle [icon] n": centre the text on the icon, no trailing gap */
+/* "draw: [icon] n" in a small panel centred on the deck's top card (inside the deck button,
+   so a click on it draws); "Shuffle [icon] n": centre the text on the icon, no trailing gap */
 .deck-cost {
+  /* centred in the card's bottom half with auto margins, not translate(-50%): that can land on half
+     pixels and blur the icon */
+  position: absolute;
+  inset: 50% 0 0;
+  width: fit-content;
+  height: fit-content;
+  margin: auto;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 2px;
-  min-height: calc(32 * var(--art));
+  border-width: var(--cp) calc(2 * var(--cp));
+  padding: 2px calc(3 * var(--cp));
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--text);
+  text-shadow: 0 1px 0 var(--wood-dark);
+}
+.deck-cost[hidden] {
+  display: none;
+}
+/* the panel fits the text: the hourglass takes no height and only its drawn width (its art has 6
+   transparent pixels each side), so it pokes out above and below the panel */
+.deck-cost .icon {
+  margin: calc(-16 * var(--art)) calc(-6 * var(--art));
+}
+.deck-cost b {
+  font-weight: normal;
+}
+/* lifts with the top card on hover */
+button.deck:hover:not(:disabled) .deck-cost {
+  transform: translateY(-3px);
 }
 .deck-cost .res:last-child,
 .deck-window .shuffle .res:last-child {
@@ -1215,13 +1256,17 @@ button.hand-card.dragging {
   margin-right: 0;
 }
 
-/* ------------------------------------------------------------------ "nothing left to do" toast on the board */
+/* ------------------------------------------------------------------ "nothing left to do" toast, bottom of the board area */
+.board-panel {
+  position: relative;
+}
 
 .toast {
   position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
+  inset: auto 0 8px; /* centred with auto margins: translate(-50%) can blur on half pixels */
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin-inline: auto;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -1238,7 +1283,7 @@ button.hand-card.dragging {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateY(8px);
   }
 }
 
