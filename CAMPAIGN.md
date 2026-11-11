@@ -1,8 +1,8 @@
 # Campaign plan: "The Borderlands"
 
-The scenario progression. All 18 scenarios are built (`web/src/data/scenarios/c01…c18`).
-`SCENARIOS` in `web/src/data/scenarios/index.ts` follows this list; the old test boards
-live in `SANDBOX` (always open, not part of progress). `web/tests/campaign.test.ts` checks
+The scenario progression. All 18 scenarios are built (`src/data/scenarios/c01…c18`).
+`SCENARIOS` in `src/data/scenarios/index.ts` follows this list; the old test boards
+live in `SANDBOX` (always open, not part of progress). `tests/campaign.test.ts` checks
 the intended solutions of the builder scenarios (1–5, 16, 17) against the placement rules
 and the goals. The combat scenarios are checked by reasoning only (see each file's comment) and by playtesting.
 
