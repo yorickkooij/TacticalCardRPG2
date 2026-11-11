@@ -63,6 +63,10 @@ export class BoardView {
   private checkerSize = '';
   private readonly territory = new Graphics();
   private readonly cells = new Container();
+  /** Move phase: the units on each tile, bobbing over its card. */
+  private readonly units = new Container();
+  /** Units whose walk is being animated: not shown at their new tile until they arrive. */
+  private readonly walking = new Set<number>();
   private readonly overlay = new Container();
   private readonly hoverLayer = new Container();
   private readonly effects = new Container();
@@ -78,7 +82,7 @@ export class BoardView {
     private readonly app: Application,
     private readonly callbacks: BoardCallbacks,
   ) {
-    this.root.addChild(this.checker, this.territory, this.cells, this.overlay, this.hoverLayer, this.effects);
+    this.root.addChild(this.checker, this.territory, this.cells, this.units, this.overlay, this.hoverLayer, this.effects);
     this.root.eventMode = 'static';
     this.root.on('pointermove', (e) => this.pointerMove(e));
     this.root.on('pointerleave', () => this.setHover(null));
@@ -94,6 +98,8 @@ export class BoardView {
     app.ticker.add((t) => {
       this.pulse += t.deltaMS / 1000;
       this.territory.alpha = 0.85 + 0.15 * Math.sin((this.pulse * Math.PI * 2) / 1.4);
+      // stationed units float up and down, each a little out of step (whole art pixels)
+      this.units.children.forEach((u, i) => (u.y = Number(u.label) + Math.round(2 * Math.sin(this.pulse * 3 + i * 1.3))));
     });
   }
 
@@ -157,6 +163,7 @@ export class BoardView {
 
     this.renderTerritory();
     this.renderCells();
+    this.renderUnits();
     this.renderOverlay();
     this.renderHover();
   }
@@ -204,6 +211,27 @@ export class BoardView {
         this.cells.addChild(view);
         this.tileViews.set(key(pos), view);
       }
+  }
+
+  /** Move phase: each tile's unit sprites over its card: 1 in the middle, 2 side by side, 3 as a
+   * pyramid (90° at the top), 4 as a square; more fill rows of 3. Back rows are drawn first. */
+  private renderUnits() {
+    const s = this.state!;
+    this.units.removeChildren().forEach((c) => c.destroy());
+    if (this.options.phase !== 'move') return;
+    for (const { pos, tile } of tiles(s)) {
+      const shown = tile.units.filter((u) => !this.walking.has(u.uid));
+      const offsets = unitOffsets(shown.length);
+      shown.forEach((u, i) => {
+        const sprite = new Sprite(tex(cardAsset(u.sprite)));
+        sprite.anchor.set(0.5);
+        const [dx, dy] = offsets[i]!;
+        const y = pos.y * CELL + CELL / 2 + dy;
+        sprite.position.set(pos.x * CELL + CELL / 2 + dx, y);
+        sprite.label = String(y); // rest height for the bobbing in the ticker
+        this.units.addChild(sprite);
+      });
+    }
   }
 
   /** Small squares along the bottom edge: units (left, owner colour) and buildings (right, brown).
@@ -552,6 +580,8 @@ export class BoardView {
     const tile = this.state && getTile(this.state, dest);
     if (!tile || path.length < 2) return;
     const STEP = 0.16;
+    uids.forEach((u) => this.walking.add(u));
+    if (this.options.phase === 'move') this.renderUnits();
     const walkers = uids.map(async (uid, i) => {
       const unit = tile.units.find((u) => u.uid === uid);
       if (!unit) return;
@@ -574,6 +604,8 @@ export class BoardView {
       s.destroy();
     });
     await Promise.all(walkers);
+    uids.forEach((u) => this.walking.delete(u));
+    if (this.state) this.renderUnits();
   }
 
   /** XNA DroppedCard: quick 0.8 → 1 scale bounce. */
@@ -605,4 +637,19 @@ export class BoardView {
     });
     c.destroy({ children: true });
   }
+}
+
+/** Sprite centres relative to the cell centre for `n` units (see renderUnits), back rows first. */
+export function unitOffsets(n: number): [number, number][] {
+  const D = 12; // pyramid/square half-spacing: dx = dy, so the pyramid's top angle is 90°
+  if (n === 1) return [[0, 0]];
+  if (n === 2) return [[-D, 0], [D, 0]];
+  if (n === 3) return [[0, -D / 2], [-D, D / 2], [D, D / 2]];
+  if (n === 4) return [[-D, -D], [D, -D], [-D, D], [D, D]];
+  const rows = Math.ceil(n / 3);
+  return Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / 3);
+    const inRow = Math.min(3, n - row * 3);
+    return [(i % 3 - (inRow - 1) / 2) * 2 * D, (row - (rows - 1) / 2) * D] as [number, number];
+  });
 }

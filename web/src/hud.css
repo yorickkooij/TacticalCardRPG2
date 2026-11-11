@@ -78,6 +78,44 @@ body.game {
   display: none;
 }
 
+/* draggable (main.ts): snaps to the left or right side; on the right it clears the corner buttons */
+.calendar-panel {
+  cursor: grab;
+  user-select: none;
+}
+
+.calendar-panel.right {
+  justify-self: end;
+  margin-top: calc(var(--tools-h) + 8px);
+}
+
+.calendar-panel.dragging {
+  cursor: grabbing;
+  opacity: 0.85;
+}
+
+/* Time on top of the calendar; the drag handle on touch screens (the days scroll) */
+.calendar-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  touch-action: none;
+  color: #30201a; /* wood 1 */
+  line-height: 1;
+}
+
+.calendar-time .res-name {
+  font-size: 14px;
+}
+
+.calendar-time .res-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 18px;
+}
+
 .calendar {
   display: grid;
   grid-template-columns: repeat(4, var(--day));
@@ -693,7 +731,7 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   }
   /* the board panel spans the full width; the board is centred inside it */
   .board-panel {
-    place-items: stretch;
+    place-items: center stretch;
   }
   .board-frame {
     display: block;

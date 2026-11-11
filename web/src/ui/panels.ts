@@ -57,6 +57,8 @@ const endLabel = (s: GameState) =>
 
 /** `shown` lets the resource numbers lag behind the real state while a harvest animates. */
 export function renderPlayers(el: HTMLElement, state: GameState, shown: GameState = state) {
+  // Time sits at the top of the calendar when there is one
+  const shownRes = calendarEvents(state, state.turn.player).size ? RESOURCES.filter((r) => r !== 'ap') : RESOURCES;
   el.innerHTML = state.players
     .map((p) => {
       const res = shown.players.find((x) => x.id === p.id)!.resources;
@@ -71,7 +73,7 @@ export function renderPlayers(el: HTMLElement, state: GameState, shown: GameStat
           <span class="cards" title="Cards left in your deck">Deck ${p.deck.length}</span>
           <span class="cards" title="Cards in your hand">Hand ${p.hand.length}</span>
         </span>
-        <span class="resources">${RESOURCES.map(
+        <span class="resources">${shownRes.map(
           (r) => `<span class="res-cell" data-res="${r}" title="${escapeHtml(RESOURCE_HINT[r])}">
             <span class="res-name">${RESOURCE_NAME[r]}</span>
             <span class="res-value">${icon(RESOURCE_ICON[r], RESOURCE_NAME[r])}<b>${res[r]}</b></span>
@@ -80,6 +82,12 @@ export function renderPlayers(el: HTMLElement, state: GameState, shown: GameStat
       </div>`;
     })
     .join('');
+}
+
+/** The active player's time, for the top of the calendar (`shown` lags like the tabs). */
+export function calendarTimeHtml(state: GameState, shown: GameState = state): string {
+  const ap = shown.players.find((x) => x.id === state.turn.player)!.resources.ap;
+  return `<span class="res-name">${RESOURCE_NAME.ap}</span><span class="res-value">${icon(RESOURCE_ICON.ap, RESOURCE_NAME.ap)}<b>${ap}</b></span>`;
 }
 
 // ------------------------------------------------------------------ turn panel
@@ -277,8 +285,11 @@ export function renderHand(
     });
     // The browser's own image drag would steal the pointer (pointercancel) from our drag.
     b.addEventListener('dragstart', (e) => e.preventDefault());
-    b.addEventListener('pointerenter', () => on.hover(i));
-    b.addEventListener('pointerleave', () => on.hover(null));
+    // Touch fires enter/leave around every tap, which would close the popup at once: taps show it instead
+    // (main.ts for playable cards; disabled ones get no click).
+    b.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && on.hover(i));
+    b.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && on.hover(null));
+    b.addEventListener('pointerup', (e) => b.disabled && e.pointerType !== 'mouse' && on.hover(i));
     b.addEventListener('focus', () => on.hover(i));
     b.addEventListener('blur', () => on.hover(null));
   });

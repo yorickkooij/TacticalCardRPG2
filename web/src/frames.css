@@ -98,9 +98,12 @@ button {
   padding: 2px 8px;
 }
 
-button:hover:not(:disabled) {
-  border-image-source: url(/assets/ui/button_hover.png);
-  background: none;
+/* hover only with a real pointer: on touch screens it sticks after a tap and looks disabled */
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    border-image-source: url(/assets/ui/button_hover.png);
+    background: none;
+  }
 }
 
 button:active:not(:disabled) {
@@ -129,9 +132,11 @@ button.primary {
   padding: 4px 10px;
 }
 
-button.primary:hover:not(:disabled) {
-  border-image-source: url(/assets/ui/button_hover.png);
-  background: none;
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    border-image-source: url(/assets/ui/button_hover.png);
+    background: none;
+  }
 }
 
 /* Selected state: the light-blue/blue pair from buttonhighlights.png */

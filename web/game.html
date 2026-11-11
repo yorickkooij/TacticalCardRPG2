@@ -16,7 +16,9 @@
       <!-- XNA PlayerInfoTab: wooden tabs hanging from the top edge; always expanded, the active player in colour -->
       <nav id="players" class="tabs" aria-label="Players"></nav>
       <!-- days up to the last event, with End day under them (on phones End day stays by the hand) -->
+      <!-- drag it to the left or right side of the board (main.ts) -->
       <div id="calendar-panel" class="calendar-panel" hidden>
+        <div id="calendar-time" class="calendar-time" title="Time: spent on drawing, shuffling and playing cards. Unused time is lost at the end of your turn."></div>
         <ol id="calendar" class="calendar" aria-label="Calendar"></ol>
         <button id="calendar-end" type="button" class="calendar-end" title="Space"></button>
       </div>

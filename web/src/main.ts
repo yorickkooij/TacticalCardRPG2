@@ -1,10 +1,10 @@
 import { Application } from 'pixi.js';
-import { apply, attackTargets, chooseAction, createScenarioGame, getCard, getTile, groupAllowance, hasMovesLeft, hasPlaysLeft, movementLeft, routesFrom, validate } from './core';
+import { apply, attackTargets, chooseAction, createScenarioGame, drawCost, getCard, getTile, groupAllowance, hasMovesLeft, hasPlaysLeft, movementLeft, routesFrom, validate } from './core';
 import type { Action, CardInstance, GameEvent, GameState, Player, PlayerId, Pos, Scenario } from './core';
 import { loadTextures } from './render/assets';
 import { BoardView, moveTargets } from './render/boardView';
 import type { MovePlan } from './render/boardView';
-import { cardInfoHtml, dragGhostHtml, renderHand, renderPlayers, renderTurnPanel, renderUnitPicker, tileInfoHtml } from './ui/panels';
+import { calendarTimeHtml, cardInfoHtml, dragGhostHtml, renderHand, renderPlayers, renderTurnPanel, renderUnitPicker, tileInfoHtml } from './ui/panels';
 import { HandDrag } from './ui/handDrag';
 import { HoverCard } from './ui/hoverCard';
 import type { UnitPicker } from './ui/panels';
@@ -50,6 +50,8 @@ const el = {
   zoomIn: $<HTMLButtonElement>('zoom-in'),
   zoomOut: $<HTMLButtonElement>('zoom-out'),
   calendarEnd: $<HTMLButtonElement>('calendar-end'),
+  calendarPanel: $('calendar-panel'),
+  calendarTime: $('calendar-time'),
   storyStart: $<HTMLButtonElement>('story-start'),
   turn: {
     title: $('turn-title'),
@@ -214,6 +216,7 @@ function renderAll(shownResources?: GameState) {
     move: movePlan(),
   });
   renderPlayers(el.players, ui.game, shownResources);
+  el.calendarTime.innerHTML = calendarTimeHtml(ui.game, shownResources);
   fitCornerTools();
   // the computer's hand is never shown
   const hidden = ui.handHidden || !!active().ai;
@@ -515,7 +518,16 @@ async function startTurnSequence(before: GameState, events: GameEvent[]) {
   ui.busy = false;
   renderAll();
   await banner('Placement phase');
+  await freeDraw();
   void runAi();
+}
+
+/** The first draw of a turn is free: do it for the player as their placement phase starts. */
+async function freeDraw() {
+  const p = active();
+  const draw: Action = { type: 'draw', player: p.id };
+  if (p.ai || ui.game.turn.phase !== 'place' || ui.game.turn.drawn > 0 || drawCost(0) > 0) return;
+  if (validate(ui.game, draw).ok) await dispatch(draw);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -554,7 +566,8 @@ function selectHandCard(index: number) {
   const touch = handPressPointer === 'touch';
   handPressPointer = '';
   // On touch screens a card is played by dragging only; a tap just shows its details.
-  if (ui.busy || touch) return;
+  if (touch) return hoverHandCard(index);
+  if (ui.busy) return;
   ui.selectedIndex = ui.selectedIndex === index ? null : index;
   const card = selectedCard();
   if (card) {
@@ -805,6 +818,39 @@ function initMapDrag() {
   window.addEventListener('pointercancel', () => (mapDrag = null));
 }
 
+/** Drag the calendar anywhere; on release it snaps to the nearer side of the board (remembered). */
+function initCalendarDrag() {
+  const panel = el.calendarPanel;
+  try {
+    panel.classList.toggle('right', localStorage.getItem('calendarSide') === 'right');
+  } catch {}
+  let start: { x: number; y: number } | null = null;
+  panel.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || (e.target as Element).closest('button')) return;
+    start = { x: e.clientX, y: e.clientY };
+    panel.setPointerCapture(e.pointerId);
+    panel.classList.add('dragging');
+  });
+  panel.addEventListener('pointermove', (e) => {
+    if (start) panel.style.transform = `translate(${e.clientX - start.x}px, ${e.clientY - start.y}px)`;
+  });
+  const drop = () => {
+    if (!start) return;
+    start = null;
+    const r = panel.getBoundingClientRect();
+    const b = el.board.getBoundingClientRect();
+    const right = r.left + r.width / 2 > b.left + b.width / 2;
+    panel.style.transform = '';
+    panel.classList.remove('dragging');
+    panel.classList.toggle('right', right);
+    try {
+      localStorage.setItem('calendarSide', right ? 'right' : 'left');
+    } catch {}
+  };
+  panel.addEventListener('pointerup', drop);
+  panel.addEventListener('pointercancel', drop);
+}
+
 // ------------------------------------------------------------------ boot
 
 async function main() {
@@ -816,6 +862,11 @@ async function main() {
   $('board-frame').prepend(app.canvas);
   app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   initMapDrag();
+  initCalendarDrag();
+  // touch: a tap anywhere but a hand card closes that card's popup
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' && hoverHandIndex !== null && !(e.target as Element).closest('.hand-card')) hoverHandCard(null);
+  });
   // the board area changes size with the window, the info column, the move panel…: refit
   new ResizeObserver(() => fitBoard()).observe(el.board);
 
@@ -852,7 +903,7 @@ async function main() {
     banner(
       ui.game.turn.phase === 'setup' ? `${active().name}: found your settlement` : `${possessive(active().name)} turn`,
       active().color,
-    ),
+    ).then(freeDraw),
   );
 
   el.turn.deck.addEventListener('click', () => void dispatch({ type: 'draw', player: active().id }));
@@ -884,6 +935,7 @@ async function main() {
     renderAll();
     fitBoard(); // the board size depends on the scenario
     if (ui.game.turn.phase === 'setup') void banner(`${active().name}: found your settlement`, active().color);
+    else void freeDraw();
   });
   // Moving the window to a screen with another scale factor changes devicePixelRatio
   // without necessarily firing a resize.
