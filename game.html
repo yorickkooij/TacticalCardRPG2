@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
     <title>Tactical Card RPG</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,7 +33,7 @@
       </div>
 
       <main id="board" class="board-panel">
-        <!-- the canvas inside is the whole map; when it's bigger than the frame, drag to pan -->
+        <!-- the canvas inside is the whole map; the frame fills the board area and dragging pans the map in it -->
         <div id="board-frame" class="board-frame">
           <div id="banner" class="banner" aria-live="polite"></div>
         </div>

@@ -34,6 +34,7 @@ body.game {
   height: 100vh;
   height: 100dvh; /* the visible height: excludes the phone browser's address bar */
   overflow: hidden;
+  touch-action: pan-x pan-y; /* no pinch or double-tap zoom: the map has its own zoom buttons */
 }
 
 .screen {
@@ -334,12 +335,9 @@ body:has(#calendar-panel:not([hidden])) .turn-actions {
   image-rendering: pixelated;
 }
 
-/* bigger than the frame: drag to pan (main.ts), so touches move the map, not the page */
+/* bigger or smaller than the board area: drag to pan (main.ts), so touches move the map, not the page */
 .board-frame.pannable {
   cursor: grab;
-}
-
-.board-frame.pannable canvas {
   touch-action: none;
 }
 
@@ -765,9 +763,6 @@ body:not(.show-info) .sidebar:not(:has(#selection:not([hidden]))) {
   }
   .board-frame {
     display: block;
-  }
-  .board-frame canvas {
-    margin: 0 auto;
   }
   .hand-bar {
     gap: 0;

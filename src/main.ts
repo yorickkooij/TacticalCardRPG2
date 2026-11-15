@@ -740,7 +740,7 @@ function applyPixelScale() {
 let zoom = 1;
 let zoomPicked = false;
 const MAX_ZOOM = 3;
-/** How far the map is dragged inside the frame, in CSS px (≤ 0: the map never leaves a gap). */
+/** Where the map sits inside the frame, in CSS px (offset of its top-left corner). */
 const pan = { x: 0, y: 0 };
 
 /** The corner buttons (settings, zoom) are exactly as tall as the active player tab. */
@@ -820,12 +820,12 @@ function fitBoard(level?: number) {
   app.canvas.style.width = `${cssW}px`;
   app.canvas.style.height = `${cssH}px`;
   board.setScale(scale);
-  // The frame is the viewport: the whole map, or as much as fits.
-  const viewW = Math.min(cssW, availW);
-  const viewH = Math.min(cssH, availH);
+  // The frame is the viewport and fills the board area: a smaller map can be dragged around in it.
+  const viewW = availW;
+  const viewH = availH;
   frame.style.width = `${viewW + frameCss}px`;
   frame.style.height = `${viewH + frameCss}px`;
-  frame.classList.toggle('pannable', cssW > viewW || cssH > viewH);
+  frame.classList.toggle('pannable', cssW !== viewW || cssH !== viewH);
   setPan(viewW / 2 - midX * cssW, viewH / 2 - midY * cssH);
 
   zoom = next;
@@ -834,11 +834,15 @@ function fitBoard(level?: number) {
   el.zoomIn.disabled = next >= MAX_ZOOM;
 }
 
-/** Move the map inside the frame, clamped so its edges never come into view (whole device pixels). */
+/**
+ * Move the map inside the frame (whole device pixels). A bigger map can't show a gap at its edges;
+ * a smaller one can't leave the frame.
+ */
 function setPan(x: number, y: number) {
   const frame = $('board-frame');
   const dpr = window.devicePixelRatio || 1;
-  const clamp = (v: number, view: number, size: number) => Math.round(Math.min(0, Math.max(view - size, v)) * dpr) / dpr;
+  const clamp = (v: number, view: number, size: number) =>
+    Math.round(Math.min(Math.max(0, view - size), Math.max(Math.min(0, view - size), v)) * dpr) / dpr;
   pan.x = clamp(x, frame.clientWidth, parseFloat(app.canvas.style.width));
   pan.y = clamp(y, frame.clientHeight, parseFloat(app.canvas.style.height));
   app.canvas.style.transform = `translate(${pan.x}px, ${pan.y}px)`;
@@ -848,7 +852,8 @@ function setPan(x: number, y: number) {
 let mapDrag: { x: number; y: number; panX: number; panY: number } | null = null;
 let mapDragged = false;
 function initMapDrag() {
-  app.canvas.addEventListener('pointerdown', (e) => {
+  // on the frame, so the empty area around a small map drags it too
+  $('board-frame').addEventListener('pointerdown', (e) => {
     mapDragged = false;
     if (e.button === 0 && $('board-frame').classList.contains('pannable'))
       mapDrag = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
@@ -933,6 +938,8 @@ async function main() {
   app.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   initMapDrag();
   initCalendarDrag();
+  // older iOS Safari ignores user-scalable=no and touch-action for pinch zoom
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
   // touch: a tap anywhere but a hand card closes that card's popup
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' && hoverHandIndex !== null && !(e.target as Element).closest('.hand-card')) hoverHandCard(null);
