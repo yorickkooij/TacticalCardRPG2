@@ -25,17 +25,16 @@ import { combatTest2x1 } from './combatTest2x1';
 import { emptyBoard4x4 } from './emptyBoard4x4';
 import { kingOfTheHill5x5 } from './kingOfTheHill5x5';
 
+/** The campaign's four chapters, one per season (the season styles the scenario list). */
+export const CHAPTERS = [
+  { name: 'Act I: The Frontier', season: 'spring', scenarios: [c01FirstFurrows, c02Timber, c03ByTheWater, c04IronInTheHills, c05MarketDay] },
+  { name: 'Act II: The Bandit Roads', season: 'summer', scenarios: [c06StrangersOnTheRoad, c07ArrowsFromTheRidge, c08KnivesInTheDark, c09TheBanditKeep, c10ClearingTheRoads] },
+  { name: 'Act III: The Cursed Wood', season: 'autumn', scenarios: [c11SicknessInMillbrook, c12TheWitchOfTheFen, c13HowlsInTheForest, c14TheCountOfRedPeak] },
+  { name: 'Act IV: The Crown', season: 'winter', scenarios: [c15TheKingsRoad, c16ACourtInExile, c17TheFoolsErrand, c18TheLastBattle] },
+] as const;
+
 /** The campaign, in play order: each unlocks the next. */
-export const SCENARIOS: readonly Scenario[] = [
-  // Act I: The Frontier
-  c01FirstFurrows, c02Timber, c03ByTheWater, c04IronInTheHills, c05MarketDay,
-  // Act II: The Bandit Roads
-  c06StrangersOnTheRoad, c07ArrowsFromTheRidge, c08KnivesInTheDark, c09TheBanditKeep, c10ClearingTheRoads,
-  // Act III: The Cursed Wood
-  c11SicknessInMillbrook, c12TheWitchOfTheFen, c13HowlsInTheForest, c14TheCountOfRedPeak,
-  // Act IV: The Crown
-  c15TheKingsRoad, c16ACourtInExile, c17TheFoolsErrand, c18TheLastBattle,
-];
+export const SCENARIOS: readonly Scenario[] = CHAPTERS.flatMap((c) => c.scenarios);
 
 /** Free-play and test boards: always open, not part of progress. */
 export const SANDBOX: readonly Scenario[] = [combatTest2x1, emptyBoard4x4, kingOfTheHill5x5];

@@ -1,6 +1,6 @@
 import type { Scenario } from './core';
 import { isUnlocked, loadCleared } from './data/progress';
-import { SANDBOX, SCENARIOS } from './data/scenarios';
+import { CHAPTERS, SANDBOX, SCENARIOS } from './data/scenarios';
 import { escapeHtml } from './ui/text';
 
 // Scenario list: number, description, cleared tick; locked rows can't be picked.
@@ -9,14 +9,19 @@ import { escapeHtml } from './ui/text';
 const list = document.getElementById('scenario-list')!;
 const cleared = loadCleared();
 const ids = SCENARIOS.map((sc) => sc.id);
-const row = (sc: Scenario, num: string, locked: boolean) =>
-  `<li><button type="button" data-id="${escapeHtml(sc.id)}"${locked ? ' disabled' : ''} title="${escapeHtml(sc.name)}">
+const row = (sc: Scenario, num: string, locked: boolean, season = '') =>
+  `<li class="${season}"><button type="button" data-id="${escapeHtml(sc.id)}"${locked ? ' disabled' : ''} title="${escapeHtml(sc.name)}">
     <span class="scenario-num">${num}</span>
     <span class="scenario-desc"><b>${escapeHtml(sc.name)}</b> ${escapeHtml(sc.description)}</span>
     <input type="checkbox" disabled${cleared.has(sc.id) ? ' checked' : ''} aria-label="Cleared" />
   </button></li>`;
+let i = 0;
 list.innerHTML =
-  SCENARIOS.map((sc, i) => row(sc, String(i + 1), !isUnlocked(ids, cleared, i))).join('') +
+  CHAPTERS.map(
+    (ch) =>
+      `<li class="scenario-heading ${ch.season}">${escapeHtml(ch.name)}</li>` +
+      ch.scenarios.map((sc) => row(sc, String(++i), !isUnlocked(ids, cleared, i - 1), ch.season)).join(''),
+  ).join('') +
   '<li class="scenario-heading">Sandbox</li>' +
   SANDBOX.map((sc) => row(sc, '–', false)).join('');
 

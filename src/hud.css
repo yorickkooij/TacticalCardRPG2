@@ -35,6 +35,7 @@ body.game {
   height: 100dvh; /* the visible height: excludes the phone browser's address bar */
   overflow: hidden;
   touch-action: pan-x pan-y; /* no pinch or double-tap zoom: the map has its own zoom buttons */
+  overscroll-behavior: none; /* no swipe-to-go-back or pull-to-refresh from dragging on the board */
 }
 
 .screen {

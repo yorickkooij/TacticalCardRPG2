@@ -32,14 +32,13 @@ const el = {
   selectionBody: $('selection-body'),
   status: $('status'),
   newGame: $<HTMLButtonElement>('new-game'),
-  gameoverScenarios: $<HTMLButtonElement>('gameover-scenarios'),
+  gameoverNext: $<HTMLButtonElement>('gameover-next'),
   log: $('log'),
   pass: $('pass'),
   gameover: $('gameover'),
   gameoverTitle: $('gameover-title'),
   gameoverDetail: $('gameover-detail'),
   gameoverLosses: $('gameover-losses'),
-  gameoverNew: $<HTMLButtonElement>('gameover-new'),
   gameoverView: $<HTMLButtonElement>('gameover-view'),
   passTitle: $('pass-title'),
   passRound: $('pass-round'),
@@ -475,8 +474,14 @@ function showGameOver(events: GameEvent[]) {
   el.gameoverLosses.innerHTML = events
     .flatMap((e) => (e.type === 'playerLost' ? [`<li>${escapeHtml(lossText(ui.game, e.player, e.reason))}</li>`] : []))
     .join('');
+  // a cleared campaign level leads on to the next one; otherwise back to the scenario list
+  const next = SCENARIOS[SCENARIOS.findIndex((sc) => sc.id === scenarioId) + 1];
+  const won = outcome.winner === ui.game.players[0]?.id && SCENARIOS.some((sc) => sc.id === scenarioId);
+  el.gameoverNext.textContent = won && next ? 'Next level' : 'Scenarios';
+  el.gameoverNext.onclick = () =>
+    location.assign(won && next ? `game.html?scenario=${encodeURIComponent(next.id)}` : './');
   el.gameover.hidden = false;
-  el.gameoverScenarios.focus();
+  el.gameoverNext.focus();
   setStatus(`<b>${escapeHtml(title)}</b> ${escapeHtml(detail)}`);
 }
 
@@ -1001,11 +1006,12 @@ async function main() {
   infoToggle.addEventListener('click', () => showInfo(!document.body.classList.contains('show-info')));
   $('close-info').addEventListener('click', () => showInfo(false));
   el.toastAction.addEventListener('click', () => void dispatch({ type: 'endPhase', player: active().id }));
-  el.gameoverScenarios.addEventListener('click', () => location.assign('/'));
   el.gameoverView.addEventListener('click', () => (el.gameover.hidden = true));
-  el.gameoverNew.addEventListener('click', () => {
-    el.gameover.hidden = true;
-    el.newGame.click();
+  // a stray back swipe/press lands on this extra history entry and asks before leaving the game
+  history.pushState(null, '', location.href);
+  addEventListener('popstate', () => {
+    if (ui.game.outcome || confirm('Leave the game? Progress in this level is lost.')) history.back();
+    else history.pushState(null, '', location.href);
   });
   el.newGame.addEventListener('click', () => {
     if (ui.busy || (combat.open && !ui.game.outcome)) return;

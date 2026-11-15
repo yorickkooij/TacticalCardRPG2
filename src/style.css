@@ -934,3 +934,23 @@ button.primary {
   font-size: 20px;
   font-weight: 600;
 }
+
+/* campaign chapters, one season each (palette: leaf 5, ochre 4, rust 4, sky 6) */
+.scenario-list .spring { --season: #5a9c4b; }
+.scenario-list .summer { --season: #b09f5d; }
+.scenario-list .autumn { --season: #b04328; }
+.scenario-list .winter { --season: #5bb7cf; }
+
+.scenario-list :is(.spring, .summer, .autumn, .winter).scenario-heading {
+  color: var(--season);
+  border-bottom: 3px solid var(--season);
+  padding-bottom: 2px;
+}
+
+.scenario-list :is(.spring, .summer, .autumn, .winter) > button {
+  border-left: 6px solid var(--season);
+}
+
+.scenario-list :is(.spring, .summer, .autumn, .winter) .scenario-num {
+  color: var(--season);
+}
