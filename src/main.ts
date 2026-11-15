@@ -589,12 +589,11 @@ function selectHandCard(index: number) {
 
 const handDrag = new HandDrag({
   start(index) {
-    if (ui.busy) return;
     ui.selectedIndex = index;
     hoverHandIndex = null;
     hoverCard.hide();
     playSound('card', 0.4);
-    renderAll();
+    if (!ui.busy) renderAll(); // mid-animation the board keeps showing what it animates
   },
   move(x, y) {
     const pos = board.cellAtClient(x, y);
@@ -603,8 +602,10 @@ const handDrag = new HandDrag({
   async drop(x, y) {
     const pos = board.cellAtClient(x, y);
     board.hoverCell(null);
+    // a card picked up during an animation (placement, turn start) lands once it's over
+    while (ui.busy) await sleep(50);
     const card = selectedCard();
-    if (ui.busy || !pos || !card) {
+    if (!pos || !card) {
       ui.selectedIndex = null;
       if (ui.game.turn.phase === 'setup') foundingPrompt();
       else setStatus(null);
@@ -626,7 +627,6 @@ const handDrag = new HandDrag({
 
 function pressHandCard(index: number, e: PointerEvent) {
   handPressPointer = e.pointerType;
-  if (ui.busy) return;
   const card = active().hand[index];
   if (card) handDrag.press(index, e, dragGhostHtml(card.card));
 }

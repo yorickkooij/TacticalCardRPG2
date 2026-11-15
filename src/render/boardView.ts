@@ -612,7 +612,8 @@ export class BoardView {
   private popTile(pos: Pos): Promise<void> {
     const view = this.tileViews.get(key(pos));
     if (!view) return Promise.resolve();
-    return tween(this.app.ticker, 0.25, (t) => view.scale.set(0.8 + 0.2 * easeOutBack(t)));
+    // a re-render mid-pop destroys the view; scaling it then would throw and the tween would never end
+    return tween(this.app.ticker, 0.25, (t) => view.destroyed || view.scale.set(0.8 + 0.2 * easeOutBack(t)));
   }
 
   /** Resource icon + amount rising and fading out of a tile. */

@@ -246,7 +246,7 @@ export const CARDS: CardDef[] = [
     id: 'Harbour',
     kind: 'building',
     name: 'Harbour',
-    desc: 'Necessary for transportation by boat. Must be built on or next to an Ocean or Lake you own. Produces 2 food.',
+    desc: 'Necessary for transportation by boat. Must be built next to an Ocean or Lake you own, or on a Lake. Produces 2 food.',
     sprite: 'Harbour',
     cost: { wood: 3 },
     yield: { food: 2 },
